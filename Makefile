@@ -12,7 +12,7 @@ OBJS=$(addprefix $(OBJ_DIR)/, $(notdir $(SRCS:.cpp=.o)))
 
 override CFLAGS+=\
 	-Wall\
-	-O2\
+	-O0\
 	-g\
 	-fPIC\
 	-std=c++14\
@@ -25,11 +25,13 @@ INCLUDES=\
 	-I$(GTEST_SRC_DIR)/googletest/samples\
 
 LIBDIRS=\
+	-L$(GTEST_BUILD_DIR)/googlemock\
 	-L$(GTEST_BUILD_DIR)/googlemock/gtest\
 
 LIBS=\
 	-lgtest\
 	-lgtest_main\
+	-lgmock\
 	-lpthread\
 
 default: $(BIN_DIR)/$(TARGET)
