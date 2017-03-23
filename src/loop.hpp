@@ -27,13 +27,18 @@ namespace gp {
     virtual double next();
   };
 
+  typedef unsigned char base_type;
+  const int BASE_BITS = 4; // base is 4bit type
+
   class chromosome {
   private:
-    std::vector<char> data;
+    std::vector<base_type> data;
 
   public:
-    chromosome(int size, char initial_value);
-    const std::vector<char> &raw() const;
+    chromosome(int size, base_type initial_value);
+    const std::vector<base_type> &raw() const;
+    double pos(int index) const;
+    int bits() const;
 
     // https://en.wikipedia.org/wiki/Mutation
     void mutate_bitflip(double pos);
@@ -43,7 +48,7 @@ namespace gp {
 
     void dump(std::ostream &s);
   };
-
+/*
   class life {
   private:
     std::vector<chromosome*> chromos;
@@ -64,4 +69,5 @@ namespace gp {
     virtual ~pool();
     void dump(std::ostream &s);
   };
+*/
 }
