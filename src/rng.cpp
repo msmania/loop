@@ -1,24 +1,25 @@
 #include <random>
 #include "loop.hpp"
 
-double gp::rng::next() {
-  return .0;
-}
 
-gp::rng_manual::rng_manual(double def) : default_value(def) {
-}
+template <class T>
+gp::rng_base<T>::rng_base(T def) : default_value(def) {}
 
-void gp::rng_manual::set_default(double new_value) {
-  default_value = new_value;
-}
-
-double gp::rng_manual::next() {
+template <class T>
+T gp::rng_base<T>::next() {
   return default_value;
 }
 
-gp::rng_normal::rng_normal()
-  : distribution(0, 1) {}
+gp::rng_real::rng_real(unsigned int seed)
+  : rng_base(.0), generator(seed), distribution() {}
 
-double gp::rng_normal::next() {
+double gp::rng_real::next() {
+  return distribution(generator);
+}
+
+gp::rng_int_norm::rng_int_norm(unsigned int seed, double mean, double sd)
+  : rng_base(0), generator(seed), distribution(mean, sd) {}
+
+int gp::rng_int_norm::next() {
   return distribution(generator);
 }
