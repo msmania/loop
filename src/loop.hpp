@@ -42,11 +42,22 @@ namespace gp {
 
     double single_crossover_ratio_per_base = .0;
     double double_crossover_ratio_per_base = .0;
+
+    double coupling_rates_per_generation = .0;
+  };
+
+  struct mutation_record {
+    int type;
+    double pos;
+    int range;
+    int repeat_count;
   };
 
   class chromosome {
   private:
     std::vector<base_type> data;
+    std::vector<mutation_record> records;
+    bool is_recording;
 
     chromosome(); // exclusively used in clone()
 
@@ -58,21 +69,22 @@ namespace gp {
     int size() const;
     void dump(std::ostream &s);
     chromosome *clone(const biological_parameters &params) const;
+    void recording(bool is_stop);
 
     // https://en.wikipedia.org/wiki/Mutation
     // not implement insertion for now
     void mutate_bitflip(double pos);
-    void mutate_inversion(double start, unsigned int length);
-    void mutate_deletion(double start, unsigned int length);
-    void mutate_duplication(double start, unsigned int length, int repeat_count);
+    void mutate_inversion(double start, int length);
+    void mutate_deletion(double start, int length);
+    void mutate_duplication(double start, int length, int repeat_count);
     void mutate_single_crossover(double pos,
                                  chromosome &other,
                                  double other_pos);
     void mutate_double_crossover(double pos,
-                                 unsigned int range,
+                                 int range,
                                  chromosome &other,
                                  double other_pos,
-                                 unsigned int other_range);
+                                 int other_range);
   };
 
   class life {
@@ -92,16 +104,17 @@ namespace gp {
               life *&child1,
               life *&child2) const;
   };
-/*
+
   class pool {
   private:
     std::vector<life*> lives;
-    const rng &creator;
+    biological_parameters bp;
 
   public:
-    pool(rng &creator, int n);
+    pool(int n, const std::vector<int> &protobiont);
     virtual ~pool();
     void dump(std::ostream &s);
+    biological_parameters &params();
+    void next_generation();
   };
-*/
 }

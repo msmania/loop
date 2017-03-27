@@ -1,4 +1,5 @@
 #include <vector>
+#include <set>
 #include <iostream>
 #include <sstream>
 #include <iomanip>
@@ -10,17 +11,17 @@
 gp::rng_base<double> gp::biological_parameters::static_ratio_generator(.0);
 gp::rng_base<int> gp::biological_parameters::static_int_generator(0);
 
-gp::chromosome::chromosome() : data() {}
+gp::chromosome::chromosome() : data(), records(), is_recording(false) {}
 
 gp::chromosome::chromosome(int size, base_type initial_value)
-  : data(size, initial_value) {}
+  : data(size, initial_value), records(), is_recording(false) {}
 
 const std::vector<gp::base_type> &gp::chromosome::raw() const {
   return data;
 }
 
 double gp::chromosome::pos(int index) const {
-  return 1.0 * index / bits();
+  return (.5 + index) / bits();
 }
 
 int gp::chromosome::bits() const {
@@ -31,18 +32,24 @@ int gp::chromosome::size() const {
   return data.size();
 }
 
-static const char htoc[] = "0123456789ABCDEF";
-
 void gp::chromosome::dump(std::ostream &s) {
+  static const char htoc[] = "0123456789ABCDEF";
   for (auto &c : data) {
     s << htoc[c];
+  }
+}
+
+void gp::chromosome::recording(bool is_stop) {
+  is_recording = !is_stop;
+  if (is_stop) {
+    records.clear();
   }
 }
 
 gp::chromosome *gp::chromosome::clone(const biological_parameters &params) const {
   chromosome *cloned = new chromosome();
   if (cloned) {
-    cloned->data = data;
+    cloned->data = data; // simply copying the vector first
     int n = static_cast<int>(params.mutation_ratio_per_base * data.size());
     for (int i = 0; i < n; ++i) {
       cloned->mutate_bitflip(params.position_generator->next());
@@ -74,7 +81,7 @@ struct bitpos {
   static bitpos &locate(double pos,
                         size_t array_size,
                         bitpos &out) {
-    // We don't have to check array_size boundary
+    // Checking pos is enough.  No need to check array_size boundary.
     if (pos >= .0 && pos < 1.0) {
       out.index = static_cast<int>(pos * array_size);
       out.bit = gp::BASE_BITS - 1
@@ -98,6 +105,7 @@ struct bitpos {
 };
 
 void gp::chromosome::mutate_bitflip(double pos) {
+  if (is_recording) records.push_back({'BF  ', pos, 0, 0});
   bitpos bitpos;
   if (bitpos::locate(pos, data.size(), bitpos).is_valid()) {
     data[bitpos.index] ^= (1 << bitpos.bit);
@@ -105,23 +113,27 @@ void gp::chromosome::mutate_bitflip(double pos) {
 }
 
 TEST(chromosome, mutate_bitflip) {
-  gp::chromosome ch(2, 0);
+  int N = 100;
+  std::vector<char> zeros(N, 0);
+  std::vector<char> ones(N, 0xf);
+  gp::chromosome ch(N, 0);
   for (int i = 0; i < ch.bits(); ++i) {
     ch.mutate_bitflip(ch.pos(i));
   }
-  EXPECT_THAT(ch.raw(), testing::ElementsAre(0xf, 0xf));
+  EXPECT_THAT(ch.raw(), testing::ElementsAreArray(ones));
   for (int i = 0; i < ch.bits(); ++i) {
     ch.mutate_bitflip(ch.pos(i));
   }
-  EXPECT_THAT(ch.raw(), testing::ElementsAre(0, 0));
+  EXPECT_THAT(ch.raw(), testing::ElementsAreArray(zeros));
   ch.mutate_bitflip(+1.0E+100); // invalid (too big)
   ch.mutate_bitflip(-1.0E+100); // invalid (too big & negative)
   ch.mutate_bitflip(+1.0E-100); // valid
   ch.mutate_bitflip(-1.0E-100); // invalid (negative)
-  EXPECT_THAT(ch.raw(), testing::ElementsAre(8, 0));
+  EXPECT_EQ(ch.raw()[0], 8);
 }
 
-void gp::chromosome::mutate_inversion(double start, unsigned int length) {
+void gp::chromosome::mutate_inversion(double start, int length) {
+  if (is_recording) records.push_back({'INV ', start, length, 0});
   bitpos pos1, pos2;
   if (length > 1
       && bitpos::locate(start, data.size(), pos1).is_valid()
@@ -166,10 +178,13 @@ TEST(chromosome, mutate_inversion) {
     EXPECT_THAT(ch.raw(), testing::ElementsAre(4, 0, 1, 2));
     ch.mutate_inversion(.5, 0);
     EXPECT_THAT(ch.raw(), testing::ElementsAre(4, 0, 1, 2));
+    ch.mutate_inversion(.5, -1);
+    EXPECT_THAT(ch.raw(), testing::ElementsAre(4, 0, 1, 2));
   }
 }
 
-void gp::chromosome::mutate_deletion(double start, unsigned int length) {
+void gp::chromosome::mutate_deletion(double start, int length) {
+  if (is_recording) records.push_back({'DEL ', start, length, 0});
   bitpos pos1, pos2;
   if (length > 0
       && bitpos::locate(start, data.size(), pos1).is_valid()
@@ -209,12 +224,15 @@ TEST(chromosome, mutate_deletion) {
     EXPECT_THAT(ch.raw(), testing::ElementsAre(1));
     ch.mutate_deletion(.5, 0);
     EXPECT_THAT(ch.raw(), testing::ElementsAre(1));
+    ch.mutate_deletion(.5, -1);
+    EXPECT_THAT(ch.raw(), testing::ElementsAre(1));
   }
 }
 
 void gp::chromosome::mutate_duplication(double start,
-                                        unsigned int length,
+                                        int length,
                                         int repeat_count) {
+  if (is_recording) records.push_back({'DUP ', start, length, repeat_count});
   bitpos pos1, pos2;
   if (length > 0
       && bitpos::locate(start, data.size(), pos1).is_valid()
@@ -248,11 +266,15 @@ TEST(chromosome, mutate_duplication) {
   EXPECT_THAT(ch.raw(), testing::ElementsAre(0, 1, 2, 2, 2));
   ch.mutate_duplication(ch.pos(2 * gp::BASE_BITS), 1, 0);
   EXPECT_THAT(ch.raw(), testing::ElementsAre(0, 1, 2, 2, 2));
+  ch.mutate_duplication(ch.pos(2 * gp::BASE_BITS), -1, 1);
+  EXPECT_THAT(ch.raw(), testing::ElementsAre(0, 1, 2, 2, 2));
 }
 
 void gp::chromosome::mutate_single_crossover(double pos,
                                              chromosome &other,
                                              double other_pos) {
+  if (is_recording) records.push_back({'SCO ', pos, 0, 0});
+  if (other.is_recording) other.records.push_back({'SCO ', other_pos, 0, 0});
   bitpos bitpos, other_bitpos;
   if (bitpos::locate(pos, data.size(), bitpos).is_valid()
       && bitpos::locate(other_pos,
@@ -318,10 +340,13 @@ TEST(chromosome, mutate_single_crossover) {
 }
 
 void gp::chromosome::mutate_double_crossover(double pos,
-                                             unsigned int range,
+                                             int range,
                                              chromosome &other,
                                              double other_pos,
-                                             unsigned int other_range) {
+                                             int other_range) {
+  if (is_recording) records.push_back({'DCO ', pos, range, 0});
+  if (other.is_recording)
+    other.records.push_back({'DCO ', other_pos, other_range, 0});
   bitpos bitpos1, bitpos2, other_bitpos1, other_bitpos2;
   if (range > 0
       && other_range > 0
@@ -400,6 +425,15 @@ TEST(chromosome, mutate_double_crossover) {
                               ch2,
                               ch2.pos(0 * gp::BASE_BITS),
                               100);
+  EXPECT_THAT(ch1.raw(), testing::ElementsAre(0));
+  EXPECT_THAT(ch2.raw(), testing::ElementsAre(4, 2, 1, 10, 12, 9));
+
+  // negative range
+  ch1.mutate_double_crossover(ch1.pos(0 * gp::BASE_BITS),
+                              100,
+                              ch2,
+                              ch2.pos(2 * gp::BASE_BITS),
+                              -1);
   EXPECT_THAT(ch1.raw(), testing::ElementsAre(0));
   EXPECT_THAT(ch2.raw(), testing::ElementsAre(4, 2, 1, 10, 12, 9));
 }
@@ -496,10 +530,11 @@ int gp::life::spawn(const life &mate,
     child1 = clone1;
     return 1;
   }
-  else {
+  else if (clone2) {
     child1 = clone2;
     return 1;
   }
+  return 0;
 }
 
 TEST(life, basic) {
@@ -548,11 +583,10 @@ TEST(life, basic) {
   delete child1;
   delete child2;
 }
-/*
-gp::pool::pool(rng &creator, int n) : creator(creator)
-  : lives(n, nullptr) {
+
+gp::pool::pool(int n, const std::vector<int> &protobiont) : lives(n, nullptr) {
   for (int i = 0; i < n; ++i) {
-    lives[i] = new life({4, 4, 4});
+    lives[i] = new life(protobiont);
   }
 }
 
@@ -570,14 +604,101 @@ void gp::pool::dump(std::ostream &s) {
     if (lives[i]) {
       s << '[' << i << "] ";
       lives[i]->dump(s);
+      s << std::endl;
     }
   }
-  s << std::endl;
 }
 
-TEST(DISABLED_pool, basic) {
-  gp::rng_manual r1(.0);
-  gp::pool pool1(r1, 3);
-  pool1.dump(std::cout);
+gp::biological_parameters &gp::pool::params() {
+  return bp;
 }
-*/
+
+void combination2(unsigned int num_items,
+                  double d,
+                  int &a,
+                  int &b) {
+  if (num_items >= 2 && d >= .0 && d < 1.0) {
+    int all_comb = num_items * (num_items - 1) / 2;
+    int comb_idx = static_cast<int>(d * all_comb) - 1;
+    int col = (std::sqrt(9 + 8 * comb_idx) - 3) / 2;
+    a = col + 2;
+    b = comb_idx - col * (col + 3) / 2;
+  }
+  else
+    a = b = 0;
+}
+
+TEST(global, combination) {
+  int N = 100;
+  int a, b;
+  std::set<long> results;
+  unsigned int comb = N * (N - 1) / 2;
+  for (unsigned int i = 0; i < comb; ++i) {
+    combination2(N, (.5 + i) / comb, a, b);
+    EXPECT_GE(a, 0);
+    EXPECT_LT(a, N);
+    EXPECT_GE(b, 0);
+    EXPECT_LT(b, N);
+    EXPECT_NE(a, b);
+    results.insert(static_cast<long>(a) << 32 | b);
+  }
+  EXPECT_EQ(results.size(), comb);
+
+  double negative_cases[] = {
+    -1.0E100, 1.0E100, -1.0E-100
+  };
+  for (double d : negative_cases) {
+    combination2(N, d, a, b);
+    EXPECT_EQ(a, 0);
+    EXPECT_EQ(b, 0);
+  }
+}
+
+void gp::pool::next_generation() {
+  int num_lives = lives.size();
+  int couples = static_cast<int>(bp.coupling_rates_per_generation * num_lives);
+  for (int i = 0; i < couples; ++i) {
+    int idx1, idx2;
+    combination2(num_lives, bp.position_generator->next(), idx1, idx2);
+    gp::life *child1, *child2;
+    int n = lives[idx1]->spawn(*lives[idx2], bp, child1, child2);
+    if (n >= 1) lives.push_back(child1);
+    if (n >= 2) lives.push_back(child2);
+  }
+}
+
+TEST(pool, basic) {
+  const unsigned int ultimate_seed = 42;
+  const int chromo_size = 16;
+
+  gp::rng_real uniform_dist(ultimate_seed);
+  gp::rng_int_norm deletion_range_dist(ultimate_seed, /*mean*/6, /*sd*/2);
+  gp::rng_int_norm inversion_range_dist(ultimate_seed, /*mean*/10, /*sd*/2);
+  gp::rng_int_norm duplication_range_dist(ultimate_seed, /*mean*/4, /*sd*/2);
+  gp::rng_int_norm duplication_repeatcount_dist(ultimate_seed, /*mean*/4, /*sd*/2);
+  gp::rng_int_norm crossover_range_dist(ultimate_seed, /*mean*/4, /*sd*/2);
+
+  gp::pool pool(2, {chromo_size, chromo_size});
+  pool.dump(std::cout);
+
+  auto &bp = pool.params();
+  bp.coupling_rates_per_generation = .5;
+  bp.mutation_ratio_per_base = 1.0 / chromo_size;
+  bp.deletion_ratio_per_base = 1.0 / chromo_size;
+  bp.inversion_ratio_per_base = 1.0 / chromo_size;
+  bp.duplication_ratio_per_base = 1.0 / chromo_size;
+  bp.single_crossover_ratio_per_base = 1.0 / chromo_size;
+  bp.double_crossover_ratio_per_base = 1.0 / chromo_size;
+  bp.position_generator = &uniform_dist;
+  bp.deletion_range_generator = &deletion_range_dist;
+  bp.inversion_range_generator = &inversion_range_dist;
+  bp.duplication_range_generator = &duplication_range_dist;
+  bp.duplication_repeatcount_generator = &duplication_repeatcount_dist;
+  bp.crossover_range_generator = &crossover_range_dist;
+
+  for (int i = 0; i < 10; ++i) {
+    std::cout << i << std::endl;
+    pool.next_generation();
+  }
+  pool.dump(std::cout);
+}
