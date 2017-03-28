@@ -1,3 +1,7 @@
+void combination2(unsigned int num_items,
+                  double d,
+                  int &a,
+                  int &b);
 
 namespace gp {
   template <class T>
@@ -100,30 +104,30 @@ namespace gp {
                                  int other_range);
   };
 
-  class life {
+  class cell {
   private:
     std::vector<chromosome*> chromos;
     int generation;
     bool is_recording;
 
-    life(); // exclusively used in clone()
-    life *clone(const biological_parameters &params) const;
+    cell(); // exclusively used in clone()
+    cell *clone(const biological_parameters &params) const;
 
   public:
-    life(std::vector<int> chromo_struct);
-    virtual ~life();
+    cell(std::vector<int> chromo_struct);
+    virtual ~cell();
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s) const;
     void start_recording(bool stop_if_false);
-    int spawn(const life &mate,
+    int spawn(const cell &mate,
               const biological_parameters &params,
-              life *&child1,
-              life *&child2) const;
+              cell *&child1,
+              cell *&child2) const;
   };
 
   class pool {
   private:
-    std::vector<life*> lives;
+    std::vector<cell*> cells;
     biological_parameters bp;
     bool is_recording;
 

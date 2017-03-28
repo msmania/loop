@@ -7,7 +7,9 @@ BIN_DIR=./bin
 GTEST_BUILD_DIR=/data/src/googletest/build
 GTEST_SRC_DIR=/data/src/googletest
 
-SRCS=$(wildcard $(SRC_DIR)/*.cpp)
+ALL_SRCS=$(wildcard $(SRC_DIR)/*.cpp)
+SRCS=$(ALL_SRCS)
+#SRCS=$(filter-out %_test.cpp, $(ALL_SRCS))
 OBJS=$(addprefix $(OBJ_DIR)/, $(notdir $(SRCS:.cpp=.o)))
 
 override CFLAGS+=\
@@ -22,7 +24,6 @@ override LFLAGS+=\
 INCLUDES=\
 	-I$(GTEST_SRC_DIR)/googlemock/include\
 	-I$(GTEST_SRC_DIR)/googletest/include\
-	-I$(GTEST_SRC_DIR)/googletest/samples\
 
 LIBDIRS=\
 	-L$(GTEST_BUILD_DIR)/googlemock\
