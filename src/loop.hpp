@@ -46,17 +46,28 @@ namespace gp {
     double coupling_rates_per_generation = .0;
   };
 
+  enum mutation_type : int {
+    MUTATION_TYPE_BITSWAP = 0,
+    MUTATION_TYPE_DELETION,
+    MUTATION_TYPE_DUPLICATION,
+    MUTATION_TYPE_INVERSION,
+    MUTATION_TYPE_SINGLE_CROSSOVER,
+    MUTATION_TYPE_DOUBLE_CROSSOVER,
+    NUM_MUTATION_TYPE
+  };
+
   struct mutation_record {
-    int type;
+    mutation_type type;
     double pos;
     int range;
     int repeat_count;
+    void dump(std::ostream &s) const;
   };
 
   class chromosome {
   private:
     std::vector<base_type> data;
-    std::vector<mutation_record> records;
+    std::vector<mutation_record> mutation_records;
     bool is_recording;
 
     chromosome(); // exclusively used in clone()
@@ -67,9 +78,11 @@ namespace gp {
     double pos(int index) const;
     int bits() const;
     int size() const;
-    void dump(std::ostream &s);
+    const std::vector<mutation_record> &get_history() const;
+    void dump(std::ostream &s) const;
+    void dump_history(std::ostream &s, bool is_summary) const;
     chromosome *clone(const biological_parameters &params) const;
-    void recording(bool is_stop);
+    void start_recording(bool stop_if_false);
 
     // https://en.wikipedia.org/wiki/Mutation
     // not implement insertion for now
@@ -90,6 +103,8 @@ namespace gp {
   class life {
   private:
     std::vector<chromosome*> chromos;
+    int generation;
+    bool is_recording;
 
     life(); // exclusively used in clone()
     life *clone(const biological_parameters &params) const;
@@ -97,8 +112,9 @@ namespace gp {
   public:
     life(std::vector<int> chromo_struct);
     virtual ~life();
-    void dump(std::ostream &s);
-
+    void dump(std::ostream &s) const;
+    void dump_history(std::ostream &s) const;
+    void start_recording(bool stop_if_false);
     int spawn(const life &mate,
               const biological_parameters &params,
               life *&child1,
@@ -109,12 +125,14 @@ namespace gp {
   private:
     std::vector<life*> lives;
     biological_parameters bp;
+    bool is_recording;
 
   public:
     pool(int n, const std::vector<int> &protobiont);
     virtual ~pool();
-    void dump(std::ostream &s);
+    void dump(std::ostream &s) const;
     biological_parameters &params();
+    void start_recording(bool stop_if_false);
     void next_generation();
   };
 }
