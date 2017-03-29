@@ -1,6 +1,7 @@
 CC=g++
 RM=rm -f
 TARGET=t
+PROD_TARGET=loop
 SRC_DIR=./src
 OBJ_DIR=./obj
 BIN_DIR=./bin
@@ -8,9 +9,9 @@ GTEST_BUILD_DIR=/data/src/googletest/build
 GTEST_SRC_DIR=/data/src/googletest
 
 ALL_SRCS=$(wildcard $(SRC_DIR)/*.cpp)
-SRCS=$(ALL_SRCS)
-#SRCS=$(filter-out %_test.cpp, $(ALL_SRCS))
-OBJS=$(addprefix $(OBJ_DIR)/, $(notdir $(SRCS:.cpp=.o)))
+ALL_OBJS=$(addprefix $(OBJ_DIR)/, $(notdir $(ALL_SRCS:.cpp=.o)))
+PROD_SRCS=$(filter-out %_test.cpp, $(ALL_SRCS))
+PROD_OBJS=$(addprefix $(OBJ_DIR)/, $(notdir $(PROD_SRCS:.cpp=.o)))
 
 override CFLAGS+=\
 	-Wall\
@@ -36,8 +37,13 @@ LIBS=\
 	-lpthread\
 
 default: $(BIN_DIR)/$(TARGET)
+all: $(BIN_DIR)/$(TARGET) $(BIN_DIR)/$(PROD_TARGET)
 
-$(BIN_DIR)/$(TARGET): $(OBJS)
+$(BIN_DIR)/$(TARGET): $(ALL_OBJS)
+	@[ -d $(BIN_DIR) ] || mkdir -p $(BIN_DIR)
+	$(CC) $(LFLAGS) $(LIBDIRS) $^ -o $@ $(LIBS)
+
+$(BIN_DIR)/$(PROD_TARGET): $(PROD_OBJS)
 	@[ -d $(BIN_DIR) ] || mkdir -p $(BIN_DIR)
 	$(CC) $(LFLAGS) $(LIBDIRS) $^ -o $@ $(LIBS)
 
@@ -46,4 +52,4 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
 	$(CC) $(INCLUDES) $(CFLAGS) -o $@ -c $<
 
 clean:
-	$(RM) $(OBJS) $(BIN_DIR)/$(TARGET)
+	$(RM) $(ALL_OBJS) $(BIN_DIR)/$(TARGET) $(BIN_DIR)/$(PROD_TARGET)
