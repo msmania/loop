@@ -9,6 +9,9 @@ enum neuron_type : signed char {
   ACTION_NEAR_JMP_IF_GREATER = 0x20,
   ACTION_NEAR_JMP_IF_LESS = 0x21,
 
+  ACTION_FAR_JMP_IF_GREATER = 0x30,
+  ACTION_FAR_JMP_IF_LESS = 0x31,
+
   ACTION_STOP   = -1
 };
 
@@ -53,24 +56,29 @@ public:
   double sense(life &life);
 
   const external_status &get_status(life &life);
+  external_status &get_writable_status(life &life);
 };
+
+typedef std::vector<neuron_type> chromosome_type;
 
 class life {
 private:
   field &world;
-  std::vector<neuron_type> brain;
+  std::vector<chromosome_type> brain;
   internal_status status;
 
-  int action(std::vector<neuron_type>::iterator &args);
-  void near_jump_safely(std::vector<neuron_type>::iterator &args);
+  int action(std::vector<chromosome_type>::iterator &chromo,
+             std::vector<neuron_type>::iterator &args);
+  void far_jump_safely(std::vector<chromosome_type>::iterator &chromo,
+                       std::vector<neuron_type>::iterator &args);
 
 public:
   life(field &field,
-       const std::vector<neuron_type> &array);
+       const std::vector<chromosome_type> &array);
   int survive(int energy);
   void hit_wall();
 
   const internal_status &get_status() const;
   internal_status &get_status();
-  void replace_brain(const std::vector<neuron_type> &new_brain);
+  void replace_brain(const std::vector<chromosome_type> &new_brain);
 };

@@ -71,7 +71,7 @@ double field::sense(life &life) {
 }
 
 life::life(field &field,
-           const std::vector<neuron_type> &array)
+           const std::vector<chromosome_type> &array)
   : world(field), brain(array) {
   field.add(*this);
 }
@@ -80,12 +80,22 @@ void life::hit_wall() {
   std::cout << "Ouch!" << std::endl;
 }
 
-void life::near_jump_safely(std::vector<neuron_type>::iterator &args) {
+void life::far_jump_safely(std::vector<chromosome_type>::iterator &chromo,
+                           std::vector<neuron_type>::iterator &args) {
   int delta = static_cast<int>(*(args++));
-  args += delta;
+  int offset = args - chromo->begin();
+  chromo += delta;
+  if (chromo < brain.begin()) {
+    chromo = brain.end() - ((brain.begin() - chromo - 1) % brain.size() + 1);
+  }
+  else if (chromo >= brain.end()) {
+    chromo = brain.begin() + (chromo - brain.end()) % brain.size();
+  }
+  args = chromo->begin() + offset;
 }
 
-int life::action(std::vector<neuron_type>::iterator &args) {
+int life::action(std::vector<chromosome_type>::iterator &chromo,
+                 std::vector<neuron_type>::iterator &args) {
   const double jump_threshold = .5;
   switch(*(args++)) {
   case ACTION_MOVE:
@@ -105,11 +115,19 @@ int life::action(std::vector<neuron_type>::iterator &args) {
     break;
   case ACTION_NEAR_JMP_IF_GREATER:
     if (status.working_memory > jump_threshold)
-      near_jump_safely(args);
+      args += static_cast<int>(*(args++));
     break;
   case ACTION_NEAR_JMP_IF_LESS:
     if (status.working_memory < jump_threshold)
-      near_jump_safely(args);
+      args += static_cast<int>(*(args++));
+    break;
+  case ACTION_FAR_JMP_IF_GREATER:
+    if (status.working_memory > jump_threshold)
+      far_jump_safely(chromo, args);
+    break;
+  case ACTION_FAR_JMP_IF_LESS:
+    if (status.working_memory < jump_threshold)
+      far_jump_safely(chromo, args);
     break;
   default:
     return 0;
@@ -118,14 +136,15 @@ int life::action(std::vector<neuron_type>::iterator &args) {
 }
 
 int life::survive(int energy) {
-  auto it = brain.begin();
+  auto chromo = brain.begin();
+  auto it = chromo->begin();
   while (energy > 0 && *it != ACTION_STOP) {
-    energy -= action(it);
-    if (it < brain.begin()) {
-      it = brain.begin() + (it - brain.begin()) % brain.size() + brain.size();
+    energy -= action(chromo, it);
+    if (it < chromo->begin()) {
+      it = chromo->end() - ((chromo->begin() - it - 1) % chromo->size() + 1);
     }
-    else if (it >= brain.end()) {
-      it = brain.begin() + (it - brain.end()) % brain.size();
+    else if (it >= chromo->end()) {
+      it = chromo->begin() + (it - chromo->end()) % chromo->size();
     }
   }
   return energy;
