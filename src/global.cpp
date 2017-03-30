@@ -1,4 +1,6 @@
 #include <cmath>
+#include <vector>
+#include "global.hpp"
 
 void combination2(unsigned int num_items,
                   double d,

@@ -1,8 +1,8 @@
 #include <vector>
 #include <map>
 #include <cmath>
-#include <iostream>
-#include "body.hpp"
+#include "global.hpp"
+#include "model.hpp"
 
 ground_2d::ground_2d(int width, int height)
   : pixels((width + 2) * (height + 2), GROUND_NONE), width(width) {
@@ -14,7 +14,7 @@ ground_2d::ground_2d(int width, int height)
 }
 
 const ground_type &ground_2d::get(int x, int y) const {
-  // no boundary check for better perfomance
+  // no boundary check for better performance
   return pixels[(x + 1) + (y + 1) * (width + 2)];
 }
 

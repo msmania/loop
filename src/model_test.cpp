@@ -1,16 +1,6 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
-#include "body.hpp"
-
-TEST(global, vector) {
-  const int N = 10;
-  std::vector<int> v(N, 42);
-  for (int i = 0; i < N * 6 + 1; ++i) {
-    auto it = v.begin();
-    circular_shift(v, it, i - N);
-    EXPECT_EQ(it - v.begin(), i % N);
-  }
-}
+#include "model.hpp"
 
 const std::vector<ground_type> &ground_2d::get_pixels() const {
   return pixels;

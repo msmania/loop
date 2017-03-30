@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-#include "loop.hpp"
+#include "global.hpp"
 
 TEST(global, combination) {
   int N = 100;
@@ -24,5 +24,15 @@ TEST(global, combination) {
     combination2(N, d, a, b);
     EXPECT_EQ(a, 0);
     EXPECT_EQ(b, 0);
+  }
+}
+
+TEST(global, circular_shift) {
+  const int N = 10;
+  std::vector<int> v(N, 42);
+  for (int i = 0; i < N * 6 + 1; ++i) {
+    auto it = v.begin();
+    circular_shift(v, it, i - N);
+    EXPECT_EQ(it - v.begin(), i % N);
   }
 }

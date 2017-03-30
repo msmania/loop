@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
-#include "loop.hpp"
+#include "gp.hpp"
 
 void gp::mutation_record::dump(std::ostream &s) const {
   s << type

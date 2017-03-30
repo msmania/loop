@@ -1,8 +1,3 @@
-void combination2(unsigned int num_items,
-                  double d,
-                  int &a,
-                  int &b);
-
 namespace gp {
   template <class T>
   struct rng_base {
