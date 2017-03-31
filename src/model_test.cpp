@@ -40,15 +40,11 @@ ground_2d &field::get_ground() {
   return ground;
 }
 
-void life::replace_brain(const std::vector<chromosome_type> &new_brain) {
+void life::replace_genome(const std::vector<chromosome_type> &new_brain) {
   brain = new_brain;
 }
 
-const internal_status &life::get_status() const {
-  return status;
-}
-
-internal_status &life::get_status() {
+internal_status &life::get_writable_status() {
   return status;
 }
 
@@ -76,7 +72,7 @@ TEST(life, move_turn) {
   EXPECT_EQ(b.get_status().energy, -1);
 
   small_world.get_ground().pixel(0, 3) = GROUND_FOOD;
-  b.replace_brain({{
+  b.replace_genome({{
     ACTION_TURN, static_cast<neuron_type>(-1),
     ACTION_TURN, static_cast<neuron_type>(-1),
     ACTION_MOVE,
@@ -92,7 +88,7 @@ TEST(life, move_turn) {
   EXPECT_EQ(status.y, 0);
   EXPECT_EQ(b.get_status().energy, 0);
 
-  b.replace_brain({{ACTION_STOP}});
+  b.replace_genome({{ACTION_STOP}});
   EXPECT_EQ(b.survive(initial_energy), initial_energy);
   EXPECT_EQ(status.x, 0);
   EXPECT_EQ(status.y, 0);
@@ -117,7 +113,7 @@ TEST(life, sensor) {
   const int initial_energy = 100;
   check360(b, initial_energy, {1.0 / 5, 1.0, 1.0, 1.0 / 4});
 
-  b.replace_brain({{
+  b.replace_genome({{
     ACTION_TURN, static_cast<neuron_type>(1),
     ACTION_SMELL,
     ACTION_STOP,
@@ -150,12 +146,12 @@ TEST(life, near_jump_down) {
   auto &status = small_world.get_status(b);
   const int initial_energy = 100;
 
-  b.get_status().working_memory = .9;
+  b.get_writable_status().working_memory = .9;
   EXPECT_EQ(b.survive(initial_energy), initial_energy - 5);
   EXPECT_EQ(status.x, 0);
   EXPECT_EQ(status.y, 3);
 
-  b.get_status().working_memory = .4;
+  b.get_writable_status().working_memory = .4;
   status.x = status.y = status.direction = 0;
   EXPECT_EQ(b.survive(initial_energy), initial_energy - 3);
   EXPECT_EQ(status.x, 1);
@@ -176,13 +172,13 @@ TEST(life, near_jump_up) {
   auto &status = small_world.get_status(b);
   const int initial_energy = 100;
 
-  b.get_status().working_memory = .4;
+  b.get_writable_status().working_memory = .4;
   EXPECT_EQ(b.survive(initial_energy), initial_energy - 3);
   EXPECT_EQ(status.x, 0);
   EXPECT_EQ(status.y, 1);
 
   status.x = status.y = status.direction = 0;
-  b.get_status().working_memory = .9;
+  b.get_writable_status().working_memory = .9;
   EXPECT_EQ(b.survive(initial_energy), initial_energy - 4);
   EXPECT_EQ(status.x, 2);
   EXPECT_EQ(status.y, 0);
@@ -207,12 +203,12 @@ TEST(life, far_jump_down) {
   auto &status = small_world.get_status(b);
   const int initial_energy = 100;
 
-  b.get_status().working_memory = .9;
+  b.get_writable_status().working_memory = .9;
   EXPECT_EQ(b.survive(initial_energy), initial_energy - 2);
   EXPECT_EQ(status.x, 0);
   EXPECT_EQ(status.y, 1);
 
-  b.get_status().working_memory = .4;
+  b.get_writable_status().working_memory = .4;
   status.x = status.y = status.direction = 0;
   EXPECT_EQ(b.survive(initial_energy), initial_energy - 4);
   EXPECT_EQ(status.x, 1);
@@ -240,12 +236,12 @@ TEST(life, far_jump_up) {
   auto &status = small_world.get_status(b);
   const int initial_energy = 100;
 
-  b.get_status().working_memory = .9;
+  b.get_writable_status().working_memory = .9;
   EXPECT_EQ(b.survive(initial_energy), initial_energy - 3);
   EXPECT_EQ(status.x, 1);
   EXPECT_EQ(status.y, 0);
 
-  b.get_status().working_memory = .4;
+  b.get_writable_status().working_memory = .4;
   status.x = status.y = status.direction = 0;
   EXPECT_EQ(b.survive(initial_energy), initial_energy - 5);
   EXPECT_EQ(status.x, 0);

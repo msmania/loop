@@ -54,7 +54,7 @@ void field::move(life &life) {
 */
 }
 
-void field::turn(life &life, neuron_type delta) {
+void field::turn(life &life, int delta) {
   auto &status = lives[&life];
   if (delta > 0)
     status.direction = (status.direction + 1) % 4;
@@ -79,12 +79,14 @@ double field::sense(life &life, ground_type target) {
   return 1.0 / distance;
 }
 
-life::life(field &field,
-           int initial_energy,
-           const std::vector<chromosome_type> &array)
+life::life(field &field, int initial_energy, const genome_type &array)
   : world(field), brain(array) {
   status.energy = initial_energy;
   field.add(*this);
+}
+
+const internal_status &life::get_status() const {
+  return status;
 }
 
 void life::hit_wall() {
@@ -96,7 +98,7 @@ void life::take_food() {
 }
 
 void life::near_jump_helper(bool jump_if_true,
-                            std::vector<neuron_type>::iterator &head) {
+                            chromosome_type::iterator &head) {
   // shift the head anyway even if we don't jump
   int delta = static_cast<int>(*(head++));
   if (jump_if_true)
@@ -104,8 +106,8 @@ void life::near_jump_helper(bool jump_if_true,
 }
 
 void life::far_jump_helper(bool jump_if_true,
-                           std::vector<chromosome_type>::iterator &chromo,
-                           std::vector<neuron_type>::iterator &head) {
+                           genome_type::iterator &chromo,
+                           chromosome_type::iterator &head) {
   // shift the head anyway even if we don't jump
   int delta = static_cast<int>(*(head++));
   if (jump_if_true) {
@@ -115,15 +117,15 @@ void life::far_jump_helper(bool jump_if_true,
   }
 }
 
-int life::action(std::vector<chromosome_type>::iterator &chromo,
-                 std::vector<neuron_type>::iterator &head) {
+int life::action(genome_type::iterator &chromo,
+                 chromosome_type::iterator &head) {
   const double jump_threshold = .5;
   switch(*(head++)) {
   case ACTION_MOVE:
     world.move(*this);
     break;
   case ACTION_TURN:
-    world.turn(*this, *(head++));
+    world.turn(*this, static_cast<int>(*(head++)));
     break;
   case ACTION_SEE:
     status.working_memory = world.sense(*this, GROUND_WALL);
@@ -150,17 +152,18 @@ int life::action(std::vector<chromosome_type>::iterator &chromo,
     far_jump_helper(status.working_memory < jump_threshold, chromo, head);
     break;
   default:
-    return 0;
+    // consume one tick to prevent an infinite loop
+    return 1;
   }
   return 1;
 }
 
-int life::survive(int energy) {
+int life::survive(int actions_limit) {
   auto chromo = brain.begin();
   auto it = chromo->begin();
-  while (energy > 0 && *it != ACTION_STOP) {
-    energy -= action(chromo, it);
+  while (actions_limit > 0 && *it != ACTION_STOP) {
+    actions_limit -= action(chromo, it);
     circular_shift(*chromo, it, 0);
   }
-  return energy;
+  return actions_limit;
 }

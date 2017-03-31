@@ -1,4 +1,6 @@
-enum neuron_type : signed char {
+#include "bridge.hpp"
+
+enum neuron_type : base_type {
   ACTION_MOVE = 0x01,
   ACTION_TURN = 0x02,
   ACTION_SEE = 0x04,
@@ -12,7 +14,7 @@ enum neuron_type : signed char {
   ACTION_STOP = -1
 };
 
-enum ground_type : signed char {
+enum ground_type {
   GROUND_NONE = ' ',
   GROUND_WALL = '#',
   GROUND_FOOD = '$',
@@ -52,39 +54,35 @@ public:
   field(int width, int height);
   void add(life &life);
   void move(life &life);
-  void turn(life &life, neuron_type delta);
+  void turn(life &life, int delta);
   double sense(life &life, ground_type target);
 
   external_status &get_status(life &life);
   ground_2d &get_ground();
 };
 
-typedef std::vector<neuron_type> chromosome_type;
-
 class life {
 private:
   field &world;
-  std::vector<chromosome_type> brain;
+  genome_type brain;
   internal_status status;
 
-  int action(std::vector<chromosome_type>::iterator &chromo,
-             std::vector<neuron_type>::iterator &head);
+  int action(genome_type::iterator &chromo,
+             chromosome_type::iterator &head);
   static void near_jump_helper(bool jump_if_true,
-                               std::vector<neuron_type>::iterator &head);
+                               chromosome_type::iterator &head);
   void far_jump_helper(bool jump_if_true,
-                       std::vector<chromosome_type>::iterator &chromo,
-                       std::vector<neuron_type>::iterator &head);
+                       genome_type::iterator &chromo,
+                       chromosome_type::iterator &head);
 
 public:
-  life(field &field,
-       int initial_energy,
-       const std::vector<chromosome_type> &array);
-  int survive(int energy);
+  life(field &field, int initial_energy, const genome_type &array);
+  int survive(int actions_limit);
+  const internal_status &get_status() const;
   void hit_wall();
   void take_food();
 
-  const internal_status &get_status() const;
   external_status &get_external_status();
-  internal_status &get_status();
-  void replace_brain(const std::vector<chromosome_type> &new_brain);
+  internal_status &get_writable_status();
+  void replace_genome(const genome_type &new_genome);
 };

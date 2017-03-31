@@ -1,3 +1,5 @@
+#include "bridge.hpp"
+
 namespace gp {
   template <class T>
   struct rng_base {
@@ -20,14 +22,13 @@ namespace gp {
     int next();
   };
 
-  typedef unsigned char base_type;
   const int BASE_BITS = 4; // base is 4bit type
 
   struct biological_parameters {
     static rng_base<double> static_ratio_generator;
     static rng_base<int> static_int_generator;
 
-    rng_base<double> *position_generator = &static_ratio_generator;
+    rng_base<double> *ratio_generator = &static_ratio_generator;
     rng_base<int> *deletion_range_generator = &static_int_generator;
     rng_base<int> *duplication_range_generator = &static_int_generator;
     rng_base<int> *duplication_repeatcount_generator = &static_int_generator;
@@ -43,6 +44,7 @@ namespace gp {
     double double_crossover_ratio_per_base = .0;
 
     double coupling_rates_per_generation = .0;
+    double selection_rates_per_generation = .0;
   };
 
   enum mutation_type : int {
@@ -65,7 +67,7 @@ namespace gp {
 
   class chromosome {
   private:
-    std::vector<base_type> data;
+    chromosome_type data;
     std::vector<mutation_record> mutation_records;
     bool is_recording;
 
@@ -73,7 +75,7 @@ namespace gp {
 
   public:
     chromosome(int size, base_type initial_value);
-    const std::vector<base_type> &raw() const;
+    const chromosome_type &raw() const;
     double pos(int index) const;
     int bits() const;
     int size() const;
@@ -82,6 +84,7 @@ namespace gp {
     void dump_history(std::ostream &s, bool is_summary) const;
     chromosome *clone(const biological_parameters &params) const;
     void start_recording(bool stop_if_false);
+    void export_array(chromosome_type &full_byte_array) const;
 
     // https://en.wikipedia.org/wiki/Mutation
     // not implement insertion for now
@@ -104,6 +107,7 @@ namespace gp {
     std::vector<chromosome*> chromos;
     int generation;
     bool is_recording;
+    double fitness;
 
     cell(); // exclusively used in clone()
     cell *clone(const biological_parameters &params) const;
@@ -114,10 +118,14 @@ namespace gp {
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s) const;
     void start_recording(bool stop_if_false);
+    double get_fitness() const;
+
+    genome_type genome() const;
     int spawn(const cell &mate,
               const biological_parameters &params,
               cell *&child1,
               cell *&child2) const;
+    double update_fitness();
   };
 
   class pool {
@@ -125,11 +133,15 @@ namespace gp {
     std::vector<cell*> cells;
     biological_parameters bp;
     bool is_recording;
+    double total_fitness;
+
+    void natural_selection();
 
   public:
     pool(int n, const std::vector<int> &protobiont);
     virtual ~pool();
     void dump(std::ostream &s) const;
+    void verify_fitness() const;
     biological_parameters &params();
     void start_recording(bool stop_if_false);
     void next_generation();

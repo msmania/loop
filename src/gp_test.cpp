@@ -51,8 +51,8 @@ void gp::chromosome::dump_history(std::ostream &s, bool is_summary) const {
 
 TEST(chromosome, mutate_bitflip) {
   int N = 100;
-  std::vector<char> zeros(N, 0);
-  std::vector<char> ones(N, 0xf);
+  const std::vector<char> zeros(N, 0);
+  const std::vector<char> ones(N, 0xf);
   gp::chromosome ch(N, 0);
   ch.start_recording(/*stop_if_false*/true);
   for (int i = 0; i < ch.bits(); ++i) {
@@ -291,9 +291,10 @@ TEST(chromosome, mutate_double_crossover) {
 }
 
 void gp::cell::dump(std::ostream &s) const {
+  s << generation << ','
+    << std::fixed << std::setw(8) << std::setprecision(6) << fitness << ',';
   for (size_t i = 0; i < chromos.size(); ++i) {
     if (i > 0) s << '|';
-    s << i << ':';
     if (chromos[i]) {
       chromos[i]->dump(s);
     }
@@ -314,7 +315,7 @@ TEST(cell, basic) {
   std::stringstream ss;
   gp::cell l0({3, 1, 0, -4, 4});
   l0.dump(ss);
-  EXPECT_STREQ(ss.str().c_str(), "0:000|1:0|2:|3:|4:0000");
+  EXPECT_STREQ(ss.str().c_str(), "0,0.000000,000|0|||0000");
 
   const int chromo_size = 16;
   gp::cell l1({chromo_size, chromo_size});
@@ -333,7 +334,7 @@ TEST(cell, basic) {
   bp.double_crossover_ratio_per_base = 2.0 / chromo_size;
 
   gp::rng_real uniform_dist(ultimate_seed);
-  bp.position_generator = &uniform_dist;
+  bp.ratio_generator = &uniform_dist;
 
   gp::rng_int_norm deletion_range_dist(ultimate_seed, /*mean*/6, /*sd*/2);
   gp::rng_int_norm inversion_range_dist(ultimate_seed, /*mean*/10, /*sd*/2);
@@ -348,7 +349,7 @@ TEST(cell, basic) {
 
   gp::cell *child1, *child2;
   EXPECT_EQ(l1.spawn(l2, bp, child1, child2), 2);
-
+/*
   child1->dump(std::cout);
   std::cout << std::endl;
   child1->dump_history(std::cout);
@@ -357,6 +358,7 @@ TEST(cell, basic) {
   std::cout << std::endl;
   child2->dump_history(std::cout);
   std::cout << std::endl;
+*/
   delete child1;
   delete child2;
 }
@@ -364,13 +366,22 @@ TEST(cell, basic) {
 void gp::pool::dump(std::ostream &s) const {
   for (size_t i = 0; i < cells.size(); ++i) {
     if (cells[i]) {
-      s << '[' << i << "]";
+      s << i << ":";
       cells[i]->dump(s);
       s << std::endl;
-      cells[i]->dump_history(s);
-      s << std::endl;
+      //cells[i]->dump_history(s);
+      //s << std::endl;
     }
   }
+}
+
+void gp::pool::verify_fitness() const {
+  double sum = .0;
+  for (const auto &it : cells) {
+    sum += it->get_fitness();
+  }
+  std::cout << sum << std::endl;
+  EXPECT_DOUBLE_EQ(sum, total_fitness);
 }
 
 TEST(pool, basic) {
@@ -386,7 +397,7 @@ TEST(pool, basic) {
 
   gp::pool pool(2, {chromo_size, chromo_size});
   pool.start_recording(true);
-  pool.dump(std::cout);
+  //pool.dump(std::cout);
 
   auto &bp = pool.params();
   bp.coupling_rates_per_generation = .5;
@@ -396,7 +407,7 @@ TEST(pool, basic) {
   bp.duplication_ratio_per_base = 1.0 / chromo_size;
   bp.single_crossover_ratio_per_base = 1.0 / chromo_size;
   bp.double_crossover_ratio_per_base = 1.0 / chromo_size;
-  bp.position_generator = &uniform_dist;
+  bp.ratio_generator = &uniform_dist;
   bp.deletion_range_generator = &deletion_range_dist;
   bp.inversion_range_generator = &inversion_range_dist;
   bp.duplication_range_generator = &duplication_range_dist;
@@ -406,5 +417,20 @@ TEST(pool, basic) {
   for (int i = 0; i < 10; ++i) {
     pool.next_generation();
   }
+  pool.verify_fitness();
   pool.dump(std::cout);
+}
+
+TEST(global, vector) {
+  std::set<int> primes{2, 3, 5, 7, 6};
+  std::vector<int> v{1, 2, 3, 4, 5, 6, 7};
+  auto it = v.begin();
+  while (it < v.end()) {
+    if (primes.find(*it) != primes.end()) {
+      it = v.erase(it);
+    }
+    else
+      ++it;
+  }
+  EXPECT_THAT(v, testing::ElementsAre(1, 4));
 }
