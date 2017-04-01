@@ -84,7 +84,7 @@ namespace gp {
     void dump_history(std::ostream &s, bool is_summary) const;
     chromosome *clone(const biological_parameters &params) const;
     void start_recording(bool stop_if_false);
-    void export_array(chromosome_type &full_byte_array) const;
+    chromosome_type export_array() const;
 
     // https://en.wikipedia.org/wiki/Mutation
     // not implement insertion for now

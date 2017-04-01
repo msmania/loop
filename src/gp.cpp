@@ -44,9 +44,16 @@ void gp::chromosome::start_recording(bool stop_if_false) {
   is_recording = stop_if_false;
 }
 
-void gp::chromosome::export_array(chromosome_type &full_byte_array) const {
+chromosome_type gp::chromosome::export_array() const {
   // fine with exporting zero-length data into a single-item array
-  full_byte_array.resize((data.size() - 1) / 4 + 1);
+  chromosome_type exported((static_cast<int>(data.size()) - 1) / 2 + 1, 0);
+  if (BASE_BITS == 4) {
+    auto it_src = data.begin();
+    auto it_dst = exported.begin();
+    for (; it_src < data.end(); it_src += 2)
+      *(it_dst++) = ((*it_src) << 4) | (*(it_src + 1));
+  }
+  return exported;
 }
 
 gp::chromosome *gp::chromosome::clone(const biological_parameters &params) const {
@@ -274,7 +281,7 @@ double gp::cell::get_fitness() const {
 genome_type gp::cell::genome() const {
   genome_type g(chromos.size());
   for (unsigned int i = 0; i < chromos.size(); ++i)
-    chromos[i]->export_array(g[i]);
+    g[i] = chromos[i]->export_array();
   return g;
 }
 

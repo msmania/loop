@@ -301,6 +301,26 @@ void gp::cell::dump(std::ostream &s) const {
   }
 }
 
+TEST(chromosome, export) {
+  gp::chromosome ch(5, 1);
+  ch.mutate_bitflip(ch.pos(0 * gp::BASE_BITS + 0));
+  ch.mutate_bitflip(ch.pos(1 * gp::BASE_BITS + 1));
+  ch.mutate_bitflip(ch.pos(2 * gp::BASE_BITS + 2));
+  ch.mutate_bitflip(ch.pos(3 * gp::BASE_BITS + 3));
+  EXPECT_THAT(ch.raw(), testing::ElementsAre(9, 5, 3, 0, 1));
+
+  chromosome_type exported = ch.export_array();
+  EXPECT_THAT(exported, testing::ElementsAre(0x95, 0x30, 0x10));
+
+  ch.mutate_deletion(ch.pos(2 * gp::BASE_BITS), 3);
+  exported = ch.export_array();
+  EXPECT_THAT(exported, testing::ElementsAre(0x95));
+
+  ch.mutate_deletion(ch.pos(0 * gp::BASE_BITS), 2);
+  exported = ch.export_array();
+  EXPECT_THAT(exported, testing::ElementsAre(0));
+}
+
 void gp::cell::dump_history(std::ostream &s) const {
   for (size_t i = 0; i < chromos.size(); ++i) {
     if (i > 0) s << '|';
