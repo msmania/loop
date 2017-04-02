@@ -12,6 +12,10 @@ double gp::cell::update_fitness() {
   const int actions_limit = 100;
 
   field small_world(field_width, field_height);
+  small_world.get_ground().pixel(5, 5) = GROUND_FOOD;
+  small_world.get_ground().pixel(30, 10) = GROUND_FOOD;
+  small_world.get_ground().pixel(10, 20) = GROUND_FOOD;
+
   life l(small_world, initial_energy, genome());
   l.survive(actions_limit);
 

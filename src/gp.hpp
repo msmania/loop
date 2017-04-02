@@ -75,13 +75,14 @@ namespace gp {
 
   public:
     chromosome(int size, base_type initial_value);
+    chromosome(const chromosome &original);
     const chromosome_type &raw() const;
     double pos(int index) const;
     int bits() const;
     int size() const;
     const std::vector<mutation_record> &get_history() const;
     void dump(std::ostream &s) const;
-    void dump_history(std::ostream &s, bool is_summary) const;
+    void dump_history(std::ostream &s, char delim) const;
     chromosome *clone(const biological_parameters &params) const;
     void start_recording(bool stop_if_false);
     chromosome_type export_array() const;
@@ -114,6 +115,7 @@ namespace gp {
 
   public:
     cell(std::vector<int> chromo_struct);
+    cell(const cell &original);
     virtual ~cell();
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s) const;
@@ -133,9 +135,10 @@ namespace gp {
     std::vector<cell*> cells;
     biological_parameters bp;
     bool is_recording;
-    double total_fitness;
+    cell *best;
 
     void natural_selection();
+    void update_best(const cell &new_born);
 
   public:
     pool(int n, const std::vector<int> &protobiont);
@@ -145,5 +148,8 @@ namespace gp {
     biological_parameters &params();
     void start_recording(bool stop_if_false);
     void next_generation();
+
+    const std::vector<cell*> &get_cells() const;
+    const cell &get_best() const;
   };
 }

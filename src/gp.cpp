@@ -32,6 +32,11 @@ gp::chromosome::chromosome() : data(), mutation_records(), is_recording(false) {
 gp::chromosome::chromosome(int size, base_type initial_value)
   : data(size, initial_value), mutation_records(), is_recording(false) {}
 
+gp::chromosome::chromosome(const chromosome &original)
+  : data(original.data),
+    mutation_records(original.mutation_records),
+    is_recording(original.is_recording) {}
+
 const chromosome_type &gp::chromosome::raw() const {
   return data;
 }
@@ -231,12 +236,22 @@ void gp::chromosome::mutate_double_crossover(double pos,
 
 gp::cell::cell() : chromos(), generation(0), is_recording(false), fitness(.0) {}
 
+gp::cell::cell(const cell &original)
+  : chromos(original.chromos.size(), nullptr),
+    generation(original.generation),
+    is_recording(original.is_recording),
+    fitness(original.fitness) {
+  for (size_t i = 0; i < chromos.size(); ++i) {
+    chromos[i] = new chromosome(*original.chromos[i]);
+  }
+}
+
 gp::cell::cell(std::vector<int> chromo_struct)
   : chromos(chromo_struct.size(), nullptr),
     generation(0),
     is_recording(false),
     fitness(.0) {
-  for (size_t i = 0; i < chromo_struct.size(); ++i) {
+  for (size_t i = 0; i < chromos.size(); ++i) {
     if (chromo_struct[i] > 0) {
       chromos[i] = new chromosome(chromo_struct[i], 0);
     }
@@ -244,12 +259,8 @@ gp::cell::cell(std::vector<int> chromo_struct)
 }
 
 gp::cell::~cell() {
-  for (auto &p : chromos) {
-    if (p) {
-      delete p;
-      p = nullptr;
-    }
-  }
+  for (auto &p : chromos)
+    delete p;
 }
 
 gp::cell *gp::cell::clone(const biological_parameters &params) const {
@@ -335,11 +346,12 @@ int gp::cell::spawn(const cell &mate,
 }
 
 gp::pool::pool(int n, const std::vector<int> &protobiont)
-  : cells(n, nullptr), is_recording(false), total_fitness(.0) {
+  : cells(n, nullptr), is_recording(false), best(nullptr) {
   for (int i = 0; i < n; ++i) {
     cells[i] = new cell(protobiont);
-    total_fitness += cells[i]->update_fitness();
+    cells[i]->update_fitness();
   }
+  best = new cell(*cells[0]);
 }
 
 gp::pool::~pool() {
@@ -349,6 +361,8 @@ gp::pool::~pool() {
       p = nullptr;
     }
   }
+  delete best;
+  best = nullptr;
 }
 
 gp::biological_parameters &gp::pool::params() {
@@ -365,15 +379,21 @@ void gp::pool::start_recording(bool stop_if_false) {
 void gp::pool::natural_selection() {
   auto it = cells.begin();
   while (it < cells.end()) {
-    double fitness = (*it)->get_fitness();
-    double survival_ratio = (fitness / total_fitness)
+    double survival_ratio = ((*it)->get_fitness() / best->get_fitness())
                             * bp.selection_rates_per_generation;
-    if (bp.ratio_generator->next() > survival_ratio) {
+    if (survival_ratio < bp.ratio_generator->next()) {
       it = cells.erase(it);
-      total_fitness -= fitness;
     }
     else
       ++it;
+  }
+}
+
+void gp::pool::update_best(const cell &new_born) {
+  // assuming best is always not nullptr
+  if (new_born.get_fitness() > best->get_fitness()) {
+    delete best;
+    best = new cell(new_born);
   }
 }
 
@@ -386,12 +406,14 @@ void gp::pool::next_generation() {
     gp::cell *child1, *child2;
     int n = cells[idx1]->spawn(*cells[idx2], bp, child1, child2);
     if (n >= 1) {
-      total_fitness += child1->update_fitness();
+      child1->update_fitness();
       cells.push_back(child1);
+      update_best(*child1);
     }
     if (n >= 2) {
-      total_fitness += child1->update_fitness();
+      child2->update_fitness();
       cells.push_back(child2);
+      update_best(*child2);
     }
   }
   natural_selection();

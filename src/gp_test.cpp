@@ -28,24 +28,10 @@ void gp::chromosome::dump(std::ostream &s) const {
   }
 }
 
-void gp::chromosome::dump_history(std::ostream &s, bool is_summary) const {
-  if (is_summary) {
-    int n[NUM_MUTATION_TYPE] = {};
-    for (auto &it : mutation_records) {
-      ++n[it.type];
-    }
-    s << n[0] << ':'
-      << n[1] << ':'
-      << n[2] << ':'
-      << n[3] << ':'
-      << n[4] << ':'
-      << n[5];
-  }
-  else {
-    for (unsigned int i = 0; i < mutation_records.size(); ++i) {
-      if (i > 0) s << '|';
-      mutation_records[i].dump(s);
-    }
+void gp::chromosome::dump_history(std::ostream &s, char delim) const {
+  for (unsigned int i = 0; i < mutation_records.size(); ++i) {
+    mutation_records[i].dump(s);
+    s << delim;
   }
 }
 
@@ -299,6 +285,7 @@ void gp::cell::dump(std::ostream &s) const {
       chromos[i]->dump(s);
     }
   }
+  s << std::endl;
 }
 
 TEST(chromosome, export) {
@@ -323,11 +310,8 @@ TEST(chromosome, export) {
 
 void gp::cell::dump_history(std::ostream &s) const {
   for (size_t i = 0; i < chromos.size(); ++i) {
-    if (i > 0) s << '|';
-    s << i << ':';
-    if (chromos[i]) {
-      chromos[i]->dump_history(s, /*is_summary*/true);
-    }
+    s << 'c' << i << std::endl;
+    chromos[i]->dump_history(s, '\n');
   }
 }
 
@@ -335,7 +319,7 @@ TEST(cell, basic) {
   std::stringstream ss;
   gp::cell l0({3, 1, 0, -4, 4});
   l0.dump(ss);
-  EXPECT_STREQ(ss.str().c_str(), "0,0.000000,000|0|||0000");
+  EXPECT_STREQ(ss.str().c_str(), "0,0.000000,000|0|||0000\n");
 
   const int chromo_size = 16;
   gp::cell l1({chromo_size, chromo_size});
@@ -371,13 +355,9 @@ TEST(cell, basic) {
   EXPECT_EQ(l1.spawn(l2, bp, child1, child2), 2);
 /*
   child1->dump(std::cout);
-  std::cout << std::endl;
   child1->dump_history(std::cout);
-  std::cout << std::endl;
   child2->dump(std::cout);
-  std::cout << std::endl;
   child2->dump_history(std::cout);
-  std::cout << std::endl;
 */
   delete child1;
   delete child2;
@@ -389,24 +369,22 @@ void gp::pool::dump(std::ostream &s) const {
       s << i << ":";
       cells[i]->dump(s);
       s << std::endl;
-      //cells[i]->dump_history(s);
-      //s << std::endl;
     }
   }
 }
 
-void gp::pool::verify_fitness() const {
-  double sum = .0;
-  for (const auto &it : cells) {
-    sum += it->get_fitness();
-  }
-  std::cout << sum << std::endl;
-  EXPECT_DOUBLE_EQ(sum, total_fitness);
+const std::vector<gp::cell*> &gp::pool::get_cells() const {
+  return cells;
+}
+
+const gp::cell &gp::pool::get_best() const {
+  return *best;
 }
 
 TEST(pool, basic) {
   const unsigned int ultimate_seed = 42;
   const int chromo_size = 16;
+  const int test_generation = 3;
 
   gp::rng_real uniform_dist(ultimate_seed);
   gp::rng_int_norm deletion_range_dist(ultimate_seed, /*mean*/6, /*sd*/2);
@@ -415,11 +393,7 @@ TEST(pool, basic) {
   gp::rng_int_norm duplication_repeatcount_dist(ultimate_seed, /*mean*/4, /*sd*/2);
   gp::rng_int_norm crossover_range_dist(ultimate_seed, /*mean*/4, /*sd*/2);
 
-  gp::pool pool(2, {chromo_size, chromo_size});
-  pool.start_recording(true);
-  //pool.dump(std::cout);
-
-  auto &bp = pool.params();
+  gp::biological_parameters bp = {};
   bp.coupling_rates_per_generation = .5;
   bp.mutation_ratio_per_base = 1.0 / chromo_size;
   bp.deletion_ratio_per_base = 1.0 / chromo_size;
@@ -434,11 +408,28 @@ TEST(pool, basic) {
   bp.duplication_repeatcount_generator = &duplication_repeatcount_dist;
   bp.crossover_range_generator = &crossover_range_dist;
 
-  for (int i = 0; i < 10; ++i) {
-    pool.next_generation();
+  // If the rate is 1.0, natural selection can happen when
+  // a life having a better fitness is born.
+  bp.selection_rates_per_generation = 2.0;
+  gp::pool pool1(2, {chromo_size, chromo_size});
+  pool1.start_recording(true);
+  pool1.params() = bp;
+  for (int i = 0; i < test_generation; ++i) {
+    pool1.next_generation();
   }
-  pool.verify_fitness();
-  pool.dump(std::cout);
+  EXPECT_EQ(pool1.get_cells().size(), 2u << test_generation);
+  //const auto &sample = pool1.get_best();
+  const auto &sample = **(pool1.get_cells().end() - 1);
+  sample.dump(std::cout);
+  sample.dump_history(std::cout);
+
+  bp.selection_rates_per_generation = .0;
+  gp::pool pool2(2, {chromo_size, chromo_size});
+  pool2.params() = bp;
+  for (int i = 0; i < test_generation; ++i) {
+    pool2.next_generation();
+  }
+  EXPECT_EQ(pool2.get_cells().size(), 0u);
 }
 
 TEST(global, vector) {
