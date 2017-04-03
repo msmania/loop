@@ -1,12 +1,24 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <list>
+#include <fstream>
 #include "gp.hpp"
+
+gp::mutation_record::mutation_record(mutation_type type,
+                                     double pos,
+                                     int range,
+                                     int repeat_count)
+  : type(type), pos(pos), range(range), repeat_count(repeat_count) {}
 
 void gp::mutation_record::dump(std::ostream &s) const {
   s << type
     << ':' << std::fixed << std::setw(8) << std::setprecision(6) << pos
     << ':' << range
     << ':' << repeat_count;
+}
+
+gplog::record *gp::mutation_record::clone() const {
+  return new gp::mutation_record(*this);
 }
 
 int gp::chromosome::bits() const {
@@ -17,7 +29,7 @@ double gp::chromosome::pos(int index) const {
   return (.5 + index) / bits();
 }
 
-const std::vector<gp::mutation_record> &gp::chromosome::get_history() const {
+const logger &gp::chromosome::get_history() const {
   return mutation_records;
 }
 
@@ -25,13 +37,6 @@ void gp::chromosome::dump(std::ostream &s) const {
   static const char htoc[] = "0123456789ABCDEF";
   for (auto &c : data) {
     s << htoc[c];
-  }
-}
-
-void gp::chromosome::dump_history(std::ostream &s, char delim) const {
-  for (unsigned int i = 0; i < mutation_records.size(); ++i) {
-    mutation_records[i].dump(s);
-    s << delim;
   }
 }
 
@@ -277,7 +282,8 @@ TEST(chromosome, mutate_double_crossover) {
 }
 
 void gp::cell::dump(std::ostream &s) const {
-  s << generation << ','
+  s << id << ','
+    << generation << ','
     << std::fixed << std::setw(8) << std::setprecision(6) << fitness << ',';
   for (size_t i = 0; i < chromos.size(); ++i) {
     if (i > 0) s << '|';
@@ -311,7 +317,7 @@ TEST(chromosome, export) {
 void gp::cell::dump_history(std::ostream &s) const {
   for (size_t i = 0; i < chromos.size(); ++i) {
     s << 'c' << i << std::endl;
-    chromos[i]->dump_history(s, '\n');
+    chromos[i]->get_history().dump(s);
   }
 }
 
@@ -319,7 +325,7 @@ TEST(cell, basic) {
   std::stringstream ss;
   gp::cell l0({3, 1, 0, -4, 4});
   l0.dump(ss);
-  EXPECT_STREQ(ss.str().c_str(), "0,0.000000,000|0|||0000\n");
+  EXPECT_STREQ(ss.str().c_str(), "0,0,0.000000,000|0|||0000\n");
 
   const int chromo_size = 16;
   gp::cell l1({chromo_size, chromo_size});
@@ -352,7 +358,7 @@ TEST(cell, basic) {
   bp.crossover_range_generator = &crossover_range_dist;
 
   gp::cell *child1, *child2;
-  EXPECT_EQ(l1.spawn(l2, bp, child1, child2), 2);
+  l1.spawn(l2, bp, child1, child2);
 /*
   child1->dump(std::cout);
   child1->dump_history(std::cout);
@@ -366,9 +372,17 @@ TEST(cell, basic) {
 void gp::pool::dump(std::ostream &s) const {
   for (size_t i = 0; i < cells.size(); ++i) {
     if (cells[i]) {
-      s << i << ":";
       cells[i]->dump(s);
-      s << std::endl;
+    }
+  }
+}
+
+void gp::pool::dump_history(std::ostream &s) const {
+  for (size_t i = 0; i < cells.size(); ++i) {
+    if (cells[i]) {
+      //s << '#' << cells[i]->get_id() << std::endl;
+      cells[i]->dump(s);
+      cells[i]->dump_history(s);
     }
   }
 }
@@ -378,13 +392,13 @@ const std::vector<gp::cell*> &gp::pool::get_cells() const {
 }
 
 const gp::cell &gp::pool::get_best() const {
-  return *best;
+  return *champion;
 }
 
 TEST(pool, basic) {
   const unsigned int ultimate_seed = 42;
   const int chromo_size = 16;
-  const int test_generation = 3;
+  const int test_generation = 10;
 
   gp::rng_real uniform_dist(ultimate_seed);
   gp::rng_int_norm deletion_range_dist(ultimate_seed, /*mean*/6, /*sd*/2);
@@ -413,15 +427,29 @@ TEST(pool, basic) {
   bp.selection_rates_per_generation = 2.0;
   gp::pool pool1(2, {chromo_size, chromo_size});
   pool1.start_recording(true);
+  global_logger.start_recording(true);
   pool1.params() = bp;
   for (int i = 0; i < test_generation; ++i) {
     pool1.next_generation();
   }
   EXPECT_EQ(pool1.get_cells().size(), 2u << test_generation);
-  //const auto &sample = pool1.get_best();
-  const auto &sample = **(pool1.get_cells().end() - 1);
+/*
+  global_logger.save("loop.log");
+  std::ofstream outfile;
+  outfile.open("out");
+  if (outfile.is_open()) {
+    pool1.dump(outfile);
+    outfile.close();
+  }
+  outfile.open("history");
+  if (outfile.is_open()) {
+    pool1.dump_history(outfile);
+    outfile.close();
+  }
+  const auto &sample = pool1.get_best();
   sample.dump(std::cout);
   sample.dump_history(std::cout);
+*/
 
   bp.selection_rates_per_generation = .0;
   gp::pool pool2(2, {chromo_size, chromo_size});
@@ -430,18 +458,4 @@ TEST(pool, basic) {
     pool2.next_generation();
   }
   EXPECT_EQ(pool2.get_cells().size(), 0u);
-}
-
-TEST(global, vector) {
-  std::set<int> primes{2, 3, 5, 7, 6};
-  std::vector<int> v{1, 2, 3, 4, 5, 6, 7};
-  auto it = v.begin();
-  while (it < v.end()) {
-    if (primes.find(*it) != primes.end()) {
-      it = v.erase(it);
-    }
-    else
-      ++it;
-  }
-  EXPECT_THAT(v, testing::ElementsAre(1, 4));
 }

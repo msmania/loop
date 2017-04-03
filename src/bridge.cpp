@@ -1,5 +1,6 @@
 #include <vector>
 #include <map>
+#include <list>
 #include <iostream>
 #include <random>
 #include "gp.hpp"

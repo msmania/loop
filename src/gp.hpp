@@ -1,4 +1,5 @@
 #include "bridge.hpp"
+#include "log.hpp"
 
 namespace gp {
   template <class T>
@@ -57,21 +58,23 @@ namespace gp {
     NUM_MUTATION_TYPE
   };
 
-  struct mutation_record {
+  struct mutation_record : gplog::record {
     mutation_type type;
     double pos;
     int range;
     int repeat_count;
+    mutation_record(mutation_type type,
+                    double pos,
+                    int range,
+                    int repeat_count);
     void dump(std::ostream &s) const;
+    record *clone() const;
   };
 
   class chromosome {
   private:
     chromosome_type data;
-    std::vector<mutation_record> mutation_records;
-    bool is_recording;
-
-    chromosome(); // exclusively used in clone()
+    logger mutation_records;
 
   public:
     chromosome(int size, base_type initial_value);
@@ -80,7 +83,7 @@ namespace gp {
     double pos(int index) const;
     int bits() const;
     int size() const;
-    const std::vector<mutation_record> &get_history() const;
+    const logger &get_history() const;
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s, char delim) const;
     chromosome *clone(const biological_parameters &params) const;
@@ -105,8 +108,10 @@ namespace gp {
 
   class cell {
   private:
-    std::vector<chromosome*> chromos;
+    static int id_generator;
+    int id;
     int generation;
+    std::vector<chromosome*> chromos;
     bool is_recording;
     double fitness;
 
@@ -121,12 +126,13 @@ namespace gp {
     void dump_history(std::ostream &s) const;
     void start_recording(bool stop_if_false);
     double get_fitness() const;
+    int get_id() const;
 
     genome_type genome() const;
-    int spawn(const cell &mate,
-              const biological_parameters &params,
-              cell *&child1,
-              cell *&child2) const;
+    void spawn(const cell &mate,
+               const biological_parameters &params,
+               cell *&child1,
+               cell *&child2) const;
     double update_fitness();
   };
 
@@ -135,15 +141,16 @@ namespace gp {
     std::vector<cell*> cells;
     biological_parameters bp;
     bool is_recording;
-    cell *best;
+    cell *champion;
 
     void natural_selection();
-    void update_best(const cell &new_born);
+    void update_champion(const cell &new_born);
 
   public:
     pool(int n, const std::vector<int> &protobiont);
     virtual ~pool();
     void dump(std::ostream &s) const;
+    void dump_history(std::ostream &s) const;
     void verify_fitness() const;
     biological_parameters &params();
     void start_recording(bool stop_if_false);
