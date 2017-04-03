@@ -5,8 +5,10 @@ namespace gp {
   template <class T>
   struct rng_base {
     T default_value;
-    rng_base(T def);
-    virtual T next();
+    rng_base(T def) : default_value(def) {}
+    virtual T next() {
+      return default_value;
+    }
   };
 
   struct rng_real : rng_base<double> {
@@ -16,9 +18,15 @@ namespace gp {
     double next();
   };
 
-  struct rng_int_norm : rng_base<int> {
+  struct rng_real_norm : rng_base<double> {
     std::default_random_engine generator;
     std::normal_distribution<double> distribution;
+    rng_real_norm(unsigned int seed, double mean, double sd);
+    double next();
+  };
+
+  struct rng_int_norm : rng_base<int> {
+    rng_real_norm generator;
     rng_int_norm(unsigned int seed, double mean, double sd);
     int next();
   };
@@ -30,45 +38,20 @@ namespace gp {
     static rng_base<int> static_int_generator;
 
     rng_base<double> *ratio_generator = &static_ratio_generator;
+    rng_base<double> *mutation_ratio_per_base = &static_ratio_generator;
+    rng_base<double> *deletion_ratio_per_base = &static_ratio_generator;
+    rng_base<double> *duplication_ratio_per_base = &static_ratio_generator;
+    rng_base<double> *inversion_ratio_per_base = &static_ratio_generator;
+    rng_base<double> *single_crossover_ratio_per_base = &static_ratio_generator;
+    rng_base<double> *double_crossover_ratio_per_base = &static_ratio_generator;
+    rng_base<double> *coupling_rates_per_generation = &static_ratio_generator;
     rng_base<int> *deletion_range_generator = &static_int_generator;
     rng_base<int> *duplication_range_generator = &static_int_generator;
     rng_base<int> *duplication_repeatcount_generator = &static_int_generator;
     rng_base<int> *inversion_range_generator = &static_int_generator;
     rng_base<int> *crossover_range_generator = &static_int_generator;
 
-    double mutation_ratio_per_base = .0;
-    double deletion_ratio_per_base = .0;
-    double duplication_ratio_per_base = .0;
-    double inversion_ratio_per_base = .0;
-
-    double single_crossover_ratio_per_base = .0;
-    double double_crossover_ratio_per_base = .0;
-
-    double coupling_rates_per_generation = .0;
     double selection_rates_per_generation = .0;
-  };
-
-  enum mutation_type : int {
-    MUTATION_TYPE_BITSWAP = 0,
-    MUTATION_TYPE_DELETION,
-    MUTATION_TYPE_DUPLICATION,
-    MUTATION_TYPE_INVERSION,
-    MUTATION_TYPE_SINGLE_CROSSOVER,
-    MUTATION_TYPE_DOUBLE_CROSSOVER,
-    NUM_MUTATION_TYPE
-  };
-
-  struct mutation_record : gplog::record {
-    mutation_type type;
-    double pos;
-    int range;
-    int repeat_count;
-    mutation_record(mutation_type type,
-                    double pos,
-                    int range,
-                    int repeat_count);
-    void dump(std::ostream &s) const;
-    record *clone() const;
   };
 
   class chromosome {
@@ -123,7 +106,7 @@ namespace gp {
     cell(const cell &original);
     virtual ~cell();
     void dump(std::ostream &s) const;
-    void dump_history(std::ostream &s) const;
+    void dump_history(std::ostream &s, const char *prefix) const;
     void start_recording(bool stop_if_false);
     double get_fitness() const;
     int get_id() const;

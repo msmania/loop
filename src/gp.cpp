@@ -1,15 +1,8 @@
 #include <random>
 #include <list>
+#include <functional>
 #include "global.hpp"
 #include "gp.hpp"
-
-template <class T>
-gp::rng_base<T>::rng_base(T def) : default_value(def) {}
-
-template <class T>
-T gp::rng_base<T>::next() {
-  return default_value;
-}
 
 gp::rng_real::rng_real(unsigned int seed)
   : rng_base(.0), generator(seed), distribution() {}
@@ -18,11 +11,18 @@ double gp::rng_real::next() {
   return distribution(generator);
 }
 
+gp::rng_real_norm::rng_real_norm(unsigned int seed, double mean, double sd)
+  : rng_base(.0), generator(seed), distribution(mean, sd) {}
+
+double gp::rng_real_norm::next() {
+  return distribution(generator);
+}
+
 gp::rng_int_norm::rng_int_norm(unsigned int seed, double mean, double sd)
-  : rng_base(0), generator(seed), distribution(mean, sd) {}
+  : rng_base(0), generator(seed, mean, sd) {}
 
 int gp::rng_int_norm::next() {
-  return distribution(generator);
+  return static_cast<int>(generator.next());
 }
 
 gp::rng_base<double> gp::biological_parameters::static_ratio_generator(.0);
@@ -62,22 +62,22 @@ chromosome_type gp::chromosome::export_array() const {
 gp::chromosome *gp::chromosome::clone(const biological_parameters &params) const {
   chromosome *cloned = new chromosome(*this);
   if (cloned) {
-    int n = static_cast<int>(params.mutation_ratio_per_base * data.size());
+    int n = static_cast<int>(params.mutation_ratio_per_base->next() * data.size());
     for (int i = 0; i < n; ++i) {
       cloned->mutate_bitflip(params.ratio_generator->next());
     }
-    n = static_cast<int>(params.inversion_ratio_per_base * data.size());
+    n = static_cast<int>(params.inversion_ratio_per_base->next() * data.size());
     for (int i = 0; i < n; ++i) {
       cloned->mutate_inversion(params.ratio_generator->next(),
                                params.inversion_range_generator->next());
     }
-    n = static_cast<int>(params.duplication_ratio_per_base * data.size());
+    n = static_cast<int>(params.duplication_ratio_per_base->next() * data.size());
     for (int i = 0; i < n; ++i) {
       cloned->mutate_duplication(params.ratio_generator->next(),
                                  params.duplication_range_generator->next(),
                                  params.duplication_repeatcount_generator->next());
     }
-    n = static_cast<int>(params.deletion_ratio_per_base * data.size());
+    n = static_cast<int>(params.deletion_ratio_per_base->next() * data.size());
     for (int i = 0; i < n; ++i) {
       cloned->mutate_deletion(params.ratio_generator->next(),
                               params.deletion_range_generator->next());
@@ -117,7 +117,9 @@ struct bitpos {
 };
 
 void gp::chromosome::mutate_bitflip(double pos) {
-  mutation_records << new mutation_record{MUTATION_TYPE_BITSWAP, pos, 0, 0};
+  mutation_records.log([&]() {
+    return new gplog::mutation{MUTATION_TYPE_BITSWAP, pos, 0, 0};
+  });
   bitpos bitpos;
   if (bitpos::locate(pos, data.size(), bitpos).is_valid()) {
     data[bitpos.index] ^= (1 << bitpos.bit);
@@ -125,8 +127,9 @@ void gp::chromosome::mutate_bitflip(double pos) {
 }
 
 void gp::chromosome::mutate_inversion(double start, int length) {
-  mutation_records
-    << new mutation_record(MUTATION_TYPE_INVERSION, start, length, 0);
+  mutation_records.log([&]() {
+    return new gplog::mutation{MUTATION_TYPE_INVERSION, start, length, 0};
+  });
   bitpos pos1, pos2;
   if (length > 1
       && bitpos::locate(start, data.size(), pos1).is_valid()
@@ -140,8 +143,9 @@ void gp::chromosome::mutate_inversion(double start, int length) {
 }
 
 void gp::chromosome::mutate_deletion(double start, int length) {
-  mutation_records
-    << new mutation_record(MUTATION_TYPE_DELETION, start, length, 0);
+  mutation_records.log([&]() {
+    return new gplog::mutation(MUTATION_TYPE_DELETION, start, length, 0);
+  });
   bitpos pos1, pos2;
   if (length > 0
       && bitpos::locate(start, data.size(), pos1).is_valid()
@@ -154,10 +158,12 @@ void gp::chromosome::mutate_deletion(double start, int length) {
 void gp::chromosome::mutate_duplication(double start,
                                         int length,
                                         int repeat_count) {
-  mutation_records << new mutation_record(MUTATION_TYPE_DUPLICATION,
-                                          start,
-                                          length,
-                                          repeat_count);
+  mutation_records.log([&]() {
+    return new gplog::mutation(MUTATION_TYPE_DUPLICATION,
+                               start,
+                               length,
+                               repeat_count);
+  });
   bitpos pos1, pos2;
   if (length > 0
       && bitpos::locate(start, data.size(), pos1).is_valid()
@@ -173,10 +179,12 @@ void gp::chromosome::mutate_duplication(double start,
 void gp::chromosome::mutate_single_crossover(double pos,
                                              chromosome &other,
                                              double other_pos) {
-  mutation_records
-    << new mutation_record(MUTATION_TYPE_SINGLE_CROSSOVER, pos, 0, 0);
-  other.mutation_records
-    << new mutation_record(MUTATION_TYPE_SINGLE_CROSSOVER, other_pos, 0, 0);
+  mutation_records.log([&]() {
+    return new gplog::mutation(MUTATION_TYPE_SINGLE_CROSSOVER, pos, 0, 0);
+  });
+  other.mutation_records.log([&]() {
+    return new gplog::mutation(MUTATION_TYPE_SINGLE_CROSSOVER, other_pos, 0, 0);
+  });
   bitpos bitpos, other_bitpos;
   if (bitpos::locate(pos, data.size(), bitpos).is_valid()
       && bitpos::locate(other_pos,
@@ -201,13 +209,15 @@ void gp::chromosome::mutate_double_crossover(double pos,
                                              chromosome &other,
                                              double other_pos,
                                              int other_range) {
-  mutation_records
-    << new mutation_record(MUTATION_TYPE_DOUBLE_CROSSOVER, pos, range, 0);
-  other.mutation_records
-    << new mutation_record(MUTATION_TYPE_DOUBLE_CROSSOVER,
-                           other_pos,
-                           other_range,
-                           0);
+  mutation_records.log([&]() {
+    return new gplog::mutation(MUTATION_TYPE_DOUBLE_CROSSOVER, pos, range, 0);
+  });
+  other.mutation_records.log([&]() {
+    return new gplog::mutation(MUTATION_TYPE_DOUBLE_CROSSOVER,
+                               other_pos,
+                               other_range,
+                               0);
+  });
   bitpos bitpos1, bitpos2, other_bitpos1, other_bitpos2;
   if (range > 0
       && other_range > 0
@@ -325,15 +335,15 @@ void gp::cell::spawn(const cell &mate,
     chromosome &chromo2 = *clone2->chromos[i];
     int smaller_chromosome_len = std::min(chromo1.size(),
                                           chromo2.size());
-    int n = static_cast<int>(smaller_chromosome_len
-                             * params.single_crossover_ratio_per_base);
+    int n = static_cast<int>(params.single_crossover_ratio_per_base->next()
+                             * smaller_chromosome_len);
     for (int j = 0; j < n; ++j) {
       chromo1.mutate_single_crossover(params.ratio_generator->next(),
                                       chromo2,
                                       params.ratio_generator->next());
     }
-    n = static_cast<int>(smaller_chromosome_len
-                         * params.double_crossover_ratio_per_base);
+    n = static_cast<int>(params.double_crossover_ratio_per_base->next()
+                         * smaller_chromosome_len);
     for (int j = 0; j < n; ++j) {
       chromo1.mutate_double_crossover(params.ratio_generator->next(),
                                       params.crossover_range_generator->next(),
@@ -395,15 +405,16 @@ void gp::pool::update_champion(const cell &new_born) {
   if (new_born.get_fitness() > champion->get_fitness()) {
     delete champion;
     champion = new cell(new_born);
-    global_logger << new gplog::update_champion(champion->get_id(),
-                                                champion->get_fitness());
+    global_logger.log([&]() {
+      return new gplog::update_champion(champion->get_id(),
+                                        champion->get_fitness());
+    });
   }
 }
 
 void gp::pool::next_generation() {
   int num_cells = cells.size();
-  global_logger << new gplog::new_generation(num_cells);
-  int couples = static_cast<int>(bp.coupling_rates_per_generation * num_cells);
+  int couples = static_cast<int>(bp.coupling_rates_per_generation->next() * num_cells);
   for (int i = 0; i < couples; ++i) {
     int idx1, idx2;
     combination2(num_cells, bp.ratio_generator->next(), idx1, idx2);
@@ -411,11 +422,12 @@ void gp::pool::next_generation() {
     gp::cell *child1, *child2;
     cells[idx1]->spawn(*cells[idx2], bp, child1, child2);
 
-    global_logger << new gplog::spawn(
-      cells[idx1]->get_id(),
-      cells[idx2]->get_id(),
-      child1->get_id(),
-      child2->get_id());
+    global_logger.log([&]() {
+      return new gplog::spawn(cells[idx1]->get_id(),
+                              cells[idx2]->get_id(),
+                              child1->get_id(),
+                              child2->get_id());
+    });
 
     child1->update_fitness();
     cells.push_back(child1);
@@ -426,4 +438,6 @@ void gp::pool::next_generation() {
     update_champion(*child2);
   }
   natural_selection();
+  num_cells = cells.size();
+  global_logger.log([&]() {return new gplog::new_generation(num_cells);});
 }

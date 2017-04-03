@@ -3,6 +3,7 @@
 #include <list>
 #include <iostream>
 #include <random>
+#include <functional>
 #include "gp.hpp"
 #include "model.hpp"
 

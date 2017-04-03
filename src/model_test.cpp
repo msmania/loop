@@ -6,10 +6,6 @@ const std::vector<ground_type> &ground_2d::get_pixels() const {
   return pixels;
 }
 
-ground_type &ground_2d::pixel(int x, int y) {
-  return pixels[(x + 1) + (y + 1) * (width + 2)];
-}
-
 TEST(ground, basic) {
   ground_2d g(1, 3);
   EXPECT_THAT(g.get_pixels(), testing::ElementsAreArray({
@@ -34,10 +30,6 @@ TEST(ground, basic) {
 
 external_status &field::get_status(life &life) {
   return lives[&life];
-}
-
-ground_2d &field::get_ground() {
-  return ground;
 }
 
 void life::replace_genome(const std::vector<chromosome_type> &new_brain) {

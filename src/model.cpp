@@ -18,8 +18,18 @@ const ground_type &ground_2d::get(int x, int y) const {
   return pixels[(x + 1) + (y + 1) * (width + 2)];
 }
 
+// used in bridge.cpp
+ground_type &ground_2d::pixel(int x, int y) {
+  return pixels[(x + 1) + (y + 1) * (width + 2)];
+}
+
 field::field(int width, int height)
   : ground(width, height) {}
+
+// used in bridge.cpp
+ground_2d &field::get_ground() {
+  return ground;
+}
 
 void field::add(life &life) {
   // if the life is already there, its external status is cleared

@@ -4,23 +4,6 @@
 #include <fstream>
 #include "gp.hpp"
 
-gp::mutation_record::mutation_record(mutation_type type,
-                                     double pos,
-                                     int range,
-                                     int repeat_count)
-  : type(type), pos(pos), range(range), repeat_count(repeat_count) {}
-
-void gp::mutation_record::dump(std::ostream &s) const {
-  s << type
-    << ':' << std::fixed << std::setw(8) << std::setprecision(6) << pos
-    << ':' << range
-    << ':' << repeat_count;
-}
-
-gplog::record *gp::mutation_record::clone() const {
-  return new gp::mutation_record(*this);
-}
-
 int gp::chromosome::bits() const {
   return BASE_BITS * data.size();
 }
@@ -314,12 +297,60 @@ TEST(chromosome, export) {
   EXPECT_THAT(exported, testing::ElementsAre(0));
 }
 
-void gp::cell::dump_history(std::ostream &s) const {
+void gp::cell::dump_history(std::ostream &s, const char *prefix) const {
   for (size_t i = 0; i < chromos.size(); ++i) {
-    s << 'c' << i << std::endl;
-    chromos[i]->get_history().dump(s);
+    std::string prefix_str = std::string(prefix) + std::to_string(i) + ',';
+    chromos[i]->get_history().dump(s, prefix_str.c_str());
   }
 }
+
+struct test_parameters {
+  const unsigned int ultimate_seed = 42;
+  gp::rng_real uniform_dist;
+  gp::rng_real_norm bitswap_ratio_dist;
+  gp::rng_real_norm deletion_ratio_dist;
+  gp::rng_real_norm duplication_ratio_dist;
+  gp::rng_real_norm inversion_ratio_dist;
+  gp::rng_real_norm sco_ratio_dist;
+  gp::rng_real_norm dco_ratio_dist;
+  gp::rng_real_norm coupling_ratio_dist;
+  gp::rng_int_norm deletion_range_dist;
+  gp::rng_int_norm duplication_range_dist;
+  gp::rng_int_norm duplication_repeatcount_dist;
+  gp::rng_int_norm inversion_range_dist;
+  gp::rng_int_norm crossover_range_dist;
+  gp::biological_parameters bp;
+
+  test_parameters()
+    : uniform_dist(ultimate_seed),
+      bitswap_ratio_dist(ultimate_seed, 1.0 / 16, .1),
+      deletion_ratio_dist(ultimate_seed, 1.0 / 16, .1),
+      duplication_ratio_dist(ultimate_seed, 1.0 / 16, .1),
+      inversion_ratio_dist(ultimate_seed, 1.0 / 16, .1),
+      sco_ratio_dist(ultimate_seed, 2.0 / 16, .1),
+      dco_ratio_dist(ultimate_seed, 2.0 / 16, .1),
+      coupling_ratio_dist(ultimate_seed, .5, .1),
+      deletion_range_dist(ultimate_seed, 6, 2),
+      duplication_range_dist(ultimate_seed, 4, 2),
+      duplication_repeatcount_dist(ultimate_seed, 4, 2),
+      inversion_range_dist(ultimate_seed, 10, 2),
+      crossover_range_dist(ultimate_seed, 4, 2) {
+    bp.ratio_generator = &uniform_dist;
+    bp.mutation_ratio_per_base = &bitswap_ratio_dist;
+    bp.deletion_ratio_per_base = &deletion_ratio_dist;
+    bp.duplication_ratio_per_base = &duplication_ratio_dist;
+    bp.inversion_ratio_per_base = &inversion_ratio_dist;
+    bp.single_crossover_ratio_per_base = &sco_ratio_dist;
+    bp.double_crossover_ratio_per_base = &dco_ratio_dist;
+    bp.coupling_rates_per_generation = &coupling_ratio_dist;
+    bp.deletion_range_generator = &deletion_range_dist;
+    bp.duplication_range_generator = &duplication_range_dist;
+    bp.duplication_repeatcount_generator = &duplication_repeatcount_dist;
+    bp.inversion_range_generator = &inversion_range_dist;
+    bp.crossover_range_generator = &crossover_range_dist;
+    bp.selection_rates_per_generation = 1.0;
+  }
+};
 
 TEST(cell, basic) {
   std::stringstream ss;
@@ -333,32 +364,9 @@ TEST(cell, basic) {
   l1.start_recording(/*stop_if_false*/true);
   l2.start_recording(/*stop_if_false*/true);
 
-  const unsigned int ultimate_seed = 42;
-
-  gp::biological_parameters bp;
-  bp.mutation_ratio_per_base = 1.0 / chromo_size;
-  bp.deletion_ratio_per_base = 1.0 / chromo_size;
-  bp.inversion_ratio_per_base = 1.0 / chromo_size;
-  bp.duplication_ratio_per_base = 1.0 / chromo_size;
-  bp.single_crossover_ratio_per_base = 2.0 / chromo_size;
-  bp.double_crossover_ratio_per_base = 2.0 / chromo_size;
-
-  gp::rng_real uniform_dist(ultimate_seed);
-  bp.ratio_generator = &uniform_dist;
-
-  gp::rng_int_norm deletion_range_dist(ultimate_seed, /*mean*/6, /*sd*/2);
-  gp::rng_int_norm inversion_range_dist(ultimate_seed, /*mean*/10, /*sd*/2);
-  gp::rng_int_norm duplication_range_dist(ultimate_seed, /*mean*/4, /*sd*/2);
-  gp::rng_int_norm duplication_repeatcount_dist(ultimate_seed, /*mean*/4, /*sd*/2);
-  gp::rng_int_norm crossover_range_dist(ultimate_seed, /*mean*/4, /*sd*/2);
-  bp.deletion_range_generator = &deletion_range_dist;
-  bp.inversion_range_generator = &inversion_range_dist;
-  bp.duplication_range_generator = &duplication_range_dist;
-  bp.duplication_repeatcount_generator = &duplication_repeatcount_dist;
-  bp.crossover_range_generator = &crossover_range_dist;
-
+  test_parameters usual;
   gp::cell *child1, *child2;
-  l1.spawn(l2, bp, child1, child2);
+  l1.spawn(l2, usual.bp, child1, child2);
 /*
   child1->dump(std::cout);
   child1->dump_history(std::cout);
@@ -380,9 +388,8 @@ void gp::pool::dump(std::ostream &s) const {
 void gp::pool::dump_history(std::ostream &s) const {
   for (size_t i = 0; i < cells.size(); ++i) {
     if (cells[i]) {
-      //s << '#' << cells[i]->get_id() << std::endl;
-      cells[i]->dump(s);
-      cells[i]->dump_history(s);
+      std::string prefix = std::to_string(cells[i]->get_id()) + ',';
+      cells[i]->dump_history(s, prefix.c_str());
     }
   }
 }
@@ -395,46 +402,29 @@ const gp::cell &gp::pool::get_best() const {
   return *champion;
 }
 
-TEST(pool, basic) {
-  const unsigned int ultimate_seed = 42;
+TEST(pool, coupling) {
   const int chromo_size = 16;
   const int test_generation = 10;
+  test_parameters usual;
 
-  gp::rng_real uniform_dist(ultimate_seed);
-  gp::rng_int_norm deletion_range_dist(ultimate_seed, /*mean*/6, /*sd*/2);
-  gp::rng_int_norm inversion_range_dist(ultimate_seed, /*mean*/10, /*sd*/2);
-  gp::rng_int_norm duplication_range_dist(ultimate_seed, /*mean*/4, /*sd*/2);
-  gp::rng_int_norm duplication_repeatcount_dist(ultimate_seed, /*mean*/4, /*sd*/2);
-  gp::rng_int_norm crossover_range_dist(ultimate_seed, /*mean*/4, /*sd*/2);
-
-  gp::biological_parameters bp = {};
-  bp.coupling_rates_per_generation = .5;
-  bp.mutation_ratio_per_base = 1.0 / chromo_size;
-  bp.deletion_ratio_per_base = 1.0 / chromo_size;
-  bp.inversion_ratio_per_base = 1.0 / chromo_size;
-  bp.duplication_ratio_per_base = 1.0 / chromo_size;
-  bp.single_crossover_ratio_per_base = 1.0 / chromo_size;
-  bp.double_crossover_ratio_per_base = 1.0 / chromo_size;
-  bp.ratio_generator = &uniform_dist;
-  bp.deletion_range_generator = &deletion_range_dist;
-  bp.inversion_range_generator = &inversion_range_dist;
-  bp.duplication_range_generator = &duplication_range_dist;
-  bp.duplication_repeatcount_generator = &duplication_repeatcount_dist;
-  bp.crossover_range_generator = &crossover_range_dist;
+  // Ensure each generation has 2^N cells
+  gp::rng_base<double> coupling_ratio_dist(.5);
+  usual.bp.coupling_rates_per_generation = &coupling_ratio_dist;
 
   // If the rate is 1.0, natural selection can happen when
-  // a life having a better fitness is born.
-  bp.selection_rates_per_generation = 2.0;
+  // a life having a better fitness is born.  2.0 is big enough.
+  usual.bp.selection_rates_per_generation = 2.0;
+
   gp::pool pool1(2, {chromo_size, chromo_size});
+  pool1.params() = usual.bp;
+
   pool1.start_recording(true);
   global_logger.start_recording(true);
-  pool1.params() = bp;
   for (int i = 0; i < test_generation; ++i) {
     pool1.next_generation();
   }
   EXPECT_EQ(pool1.get_cells().size(), 2u << test_generation);
-/*
-  global_logger.save("loop.log");
+  global_logger.save("loop.log", "#");
   std::ofstream outfile;
   outfile.open("out");
   if (outfile.is_open()) {
@@ -446,14 +436,14 @@ TEST(pool, basic) {
     pool1.dump_history(outfile);
     outfile.close();
   }
+/*
   const auto &sample = pool1.get_best();
   sample.dump(std::cout);
-  sample.dump_history(std::cout);
+  sample.dump_history(std::cout, "");
 */
-
-  bp.selection_rates_per_generation = .0;
+  usual.bp.selection_rates_per_generation = .0;
   gp::pool pool2(2, {chromo_size, chromo_size});
-  pool2.params() = bp;
+  pool2.params() = usual.bp;
   for (int i = 0; i < test_generation; ++i) {
     pool2.next_generation();
   }
