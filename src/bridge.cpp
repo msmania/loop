@@ -4,24 +4,30 @@
 #include <iostream>
 #include <random>
 #include <functional>
+#include <assert.h>
 #include "gp.hpp"
 #include "model.hpp"
 
-double gp::cell::update_fitness() {
-  const int field_width = 100;
-  const int field_height = 100;
+void gp::cell::update_fitness() {
+  const int field_width = 10;
+  const int field_height = 10;
   const int initial_energy = 100;
   const int actions_limit = 100;
-
+  const int num_foods = 3;
+  const int foods[num_foods][2] = {
+    {2, 2},
+    {8, 1},
+    {3, 7},
+  };
   field small_world(field_width, field_height);
-  small_world.get_ground().pixel(5, 5) = GROUND_FOOD;
-  small_world.get_ground().pixel(30, 10) = GROUND_FOOD;
-  small_world.get_ground().pixel(10, 20) = GROUND_FOOD;
+  for (auto it : foods)
+    small_world.get_ground().pixel(it[0], it[1]) = GROUND_FOOD;
 
   life l(small_world, initial_energy, genome());
   l.survive(actions_limit);
 
-  const auto &status = l.get_status();
-  return fitness =
-    std::max(.0, static_cast<double>(status.energy) / initial_energy);
+  fitness = std::max(.0,
+                     static_cast<double>(l.get_status().energy)
+                       / (initial_energy + num_foods));
+  assert(fitness >= .0 && fitness <= 1.0);
 }

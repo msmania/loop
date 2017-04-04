@@ -28,17 +28,17 @@ TEST(chromosome, mutate_bitflip) {
   const std::vector<char> zeros(N, 0);
   const std::vector<char> ones(N, 0xf);
   gp::chromosome ch(N, 0);
-  ch.start_recording(/*stop_if_false*/true);
+  ch.recording_level() = LOG_NOISE;
   for (int i = 0; i < ch.bits(); ++i) {
     ch.mutate_bitflip(ch.pos(i));
   }
-  ch.start_recording(/*stop_if_false*/false);
+  ch.recording_level() = LOG_IMPORTANT;
   EXPECT_THAT(ch.raw(), testing::ElementsAreArray(ones));
   for (int i = 0; i < ch.bits(); ++i) {
     ch.mutate_bitflip(ch.pos(i));
   }
   EXPECT_THAT(ch.raw(), testing::ElementsAreArray(zeros));
-  ch.start_recording(/*stop_if_false*/true);
+  ch.recording_level() = LOG_NOISE;
   ch.mutate_bitflip(+1.0E+100); // invalid (too big)
   ch.mutate_bitflip(-1.0E+100); // invalid (too big & negative)
   ch.mutate_bitflip(+1.0E-100); // valid
@@ -201,8 +201,8 @@ TEST(chromosome, mutate_double_crossover) {
   EXPECT_THAT(ch1.raw(), testing::ElementsAre(0, 1, 2, 4));
   EXPECT_THAT(ch2.raw(), testing::ElementsAre(12, 10, 9));
 
-  ch1.start_recording(/*stop_if_false*/true);
-  ch2.start_recording(/*stop_if_false*/true);
+  ch1.recording_level() = LOG_NOISE;
+  ch2.recording_level() = LOG_NOISE;
 
   ch1.mutate_double_crossover(ch1.pos(1 * gp::BASE_BITS),
                               2,
@@ -323,16 +323,16 @@ struct test_parameters {
 
   test_parameters()
     : uniform_dist(ultimate_seed),
-      bitswap_ratio_dist(ultimate_seed, 1.0 / 16, .1),
-      deletion_ratio_dist(ultimate_seed, 1.0 / 16, .1),
+      bitswap_ratio_dist(ultimate_seed, 1.0 / 8, .1),
+      deletion_ratio_dist(ultimate_seed, 1.0 / 64, .1),
       duplication_ratio_dist(ultimate_seed, 1.0 / 16, .1),
-      inversion_ratio_dist(ultimate_seed, 1.0 / 16, .1),
-      sco_ratio_dist(ultimate_seed, 2.0 / 16, .1),
-      dco_ratio_dist(ultimate_seed, 2.0 / 16, .1),
-      coupling_ratio_dist(ultimate_seed, .5, .1),
+      inversion_ratio_dist(ultimate_seed, 1.0 / 32, .1),
+      sco_ratio_dist(ultimate_seed, 1.0 / 64, .1),
+      dco_ratio_dist(ultimate_seed, 1.0 / 128, .1),
+      coupling_ratio_dist(ultimate_seed, .3, .1),
       deletion_range_dist(ultimate_seed, 6, 2),
       duplication_range_dist(ultimate_seed, 4, 2),
-      duplication_repeatcount_dist(ultimate_seed, 4, 2),
+      duplication_repeatcount_dist(ultimate_seed, 2, .5),
       inversion_range_dist(ultimate_seed, 10, 2),
       crossover_range_dist(ultimate_seed, 4, 2) {
     bp.ratio_generator = &uniform_dist;
@@ -348,7 +348,8 @@ struct test_parameters {
     bp.duplication_repeatcount_generator = &duplication_repeatcount_dist;
     bp.inversion_range_generator = &inversion_range_dist;
     bp.crossover_range_generator = &crossover_range_dist;
-    bp.selection_rates_per_generation = 1.0;
+    bp.selection_rates_per_generation = .75;
+    bp.fitness_error_margin = 1.0E-6;
   }
 };
 
@@ -361,8 +362,8 @@ TEST(cell, basic) {
   const int chromo_size = 16;
   gp::cell l1({chromo_size, chromo_size});
   gp::cell l2({chromo_size, chromo_size});
-  l1.start_recording(/*stop_if_false*/true);
-  l2.start_recording(/*stop_if_false*/true);
+  l1.set_recording_level(LOG_NOISE);
+  l2.set_recording_level(LOG_NOISE);
 
   test_parameters usual;
   gp::cell *child1, *child2;
@@ -407,23 +408,22 @@ TEST(pool, coupling) {
   const int test_generation = 10;
   test_parameters usual;
 
-  // Ensure each generation has 2^N cells
+  // Ensure each generation has 2^(N+1)-2 cells
   gp::rng_base<double> coupling_ratio_dist(.5);
   usual.bp.coupling_rates_per_generation = &coupling_ratio_dist;
 
-  // If the rate is 1.0, natural selection can happen when
-  // a life having a better fitness is born.  2.0 is big enough.
-  usual.bp.selection_rates_per_generation = 2.0;
+  // Ensure natural selection does not happen
+  usual.bp.selection_rates_per_generation = DBL_MAX;
 
   gp::pool pool1(2, {chromo_size, chromo_size});
   pool1.params() = usual.bp;
-
-  pool1.start_recording(true);
-  global_logger.start_recording(true);
+  pool1.set_recording_level(LOG_INFO);
+  global_logger.clear_records();
+  global_logger.recording_level = LOG_NOISE;
   for (int i = 0; i < test_generation; ++i) {
     pool1.next_generation();
   }
-  EXPECT_EQ(pool1.get_cells().size(), 2u << test_generation);
+  EXPECT_EQ(pool1.get_cells().size(), (2u << (test_generation + 1)) - 2);
   global_logger.save("loop.log", "#");
   std::ofstream outfile;
   outfile.open("out");
@@ -436,16 +436,45 @@ TEST(pool, coupling) {
     pool1.dump_history(outfile);
     outfile.close();
   }
-/*
-  const auto &sample = pool1.get_best();
-  sample.dump(std::cout);
-  sample.dump_history(std::cout, "");
-*/
+
+  // Ensure nothing is selected
   usual.bp.selection_rates_per_generation = .0;
+
   gp::pool pool2(2, {chromo_size, chromo_size});
   pool2.params() = usual.bp;
   for (int i = 0; i < test_generation; ++i) {
     pool2.next_generation();
   }
   EXPECT_EQ(pool2.get_cells().size(), 0u);
+}
+
+TEST(pool, main) {
+  const int chromo_size = 16;
+  const int test_generation = 30;
+  test_parameters usual;
+
+  global_logger.clear_records();
+  global_logger.recording_level = LOG_NOISE;
+
+  gp::pool earth(2, {chromo_size, chromo_size});
+  earth.set_recording_level(LOG_INFO);
+  earth.params() = usual.bp;
+
+  for (int i = 0; i < test_generation; ++i) {
+    earth.next_generation();
+  }
+
+  global_logger.save("loop.log", "#");
+  std::ofstream outfile;
+  outfile.open("out");
+  if (outfile.is_open()) {
+    earth.dump(outfile);
+    outfile.close();
+  }
+  outfile.open("history");
+  if (outfile.is_open()) {
+    earth.dump_history(outfile);
+    outfile.close();
+  }
+  earth.get_best().dump(std::cout);
 }

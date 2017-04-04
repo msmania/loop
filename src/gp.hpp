@@ -52,6 +52,7 @@ namespace gp {
     rng_base<int> *crossover_range_generator = &static_int_generator;
 
     double selection_rates_per_generation = .0;
+    double fitness_error_margin = .0;
   };
 
   class chromosome {
@@ -70,7 +71,7 @@ namespace gp {
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s, char delim) const;
     chromosome *clone(const biological_parameters &params) const;
-    void start_recording(bool stop_if_false);
+    log_level &recording_level();
     chromosome_type export_array() const;
 
     // https://en.wikipedia.org/wiki/Mutation
@@ -95,7 +96,6 @@ namespace gp {
     int id;
     int generation;
     std::vector<chromosome*> chromos;
-    bool is_recording;
     double fitness;
 
     cell(); // exclusively used in clone()
@@ -107,24 +107,25 @@ namespace gp {
     virtual ~cell();
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s, const char *prefix) const;
-    void start_recording(bool stop_if_false);
+    void set_recording_level(log_level level);
     double get_fitness() const;
     int get_id() const;
+    int size() const;
 
     genome_type genome() const;
     void spawn(const cell &mate,
                const biological_parameters &params,
                cell *&child1,
                cell *&child2) const;
-    double update_fitness();
+    void update_fitness();
   };
 
   class pool {
   private:
     std::vector<cell*> cells;
     biological_parameters bp;
-    bool is_recording;
     cell *champion;
+    int current_generation;
 
     void natural_selection();
     void update_champion(const cell &new_born);
@@ -136,7 +137,7 @@ namespace gp {
     void dump_history(std::ostream &s) const;
     void verify_fitness() const;
     biological_parameters &params();
-    void start_recording(bool stop_if_false);
+    void set_recording_level(log_level level);
     void next_generation();
 
     const std::vector<cell*> &get_cells() const;

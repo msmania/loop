@@ -12,6 +12,8 @@ ALL_SRCS=$(wildcard $(SRC_DIR)/*.cpp)
 ALL_OBJS=$(addprefix $(OBJ_DIR)/, $(notdir $(ALL_SRCS:.cpp=.o)))
 PROD_SRCS=$(filter-out %_test.cpp, $(ALL_SRCS))
 PROD_OBJS=$(addprefix $(OBJ_DIR)/, $(notdir $(PROD_SRCS:.cpp=.o)))
+TEST_SRCS=$(filter-out %main.cpp, $(ALL_SRCS))
+TEST_OBJS=$(addprefix $(OBJ_DIR)/, $(notdir $(TEST_SRCS:.cpp=.o)))
 
 override CFLAGS+=\
 	-Wall\
@@ -36,10 +38,11 @@ LIBS=\
 	-lgmock\
 	-lpthread\
 
-default: $(BIN_DIR)/$(TARGET)
-all: $(BIN_DIR)/$(TARGET) $(BIN_DIR)/$(PROD_TARGET)
+all: default test
+default: $(BIN_DIR)/$(PROD_TARGET)
+test: $(BIN_DIR)/$(TARGET)
 
-$(BIN_DIR)/$(TARGET): $(ALL_OBJS)
+$(BIN_DIR)/$(TARGET): $(TEST_OBJS)
 	@[ -d $(BIN_DIR) ] || mkdir -p $(BIN_DIR)
 	$(CC) $(LFLAGS) $(LIBDIRS) $^ -o $@ $(LIBS)
 

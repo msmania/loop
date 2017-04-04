@@ -8,6 +8,13 @@ enum mutation_type : int {
   NUM_MUTATION_TYPE
 };
 
+enum log_level : int {
+  LOG_IMPORTANT = 0,
+  LOG_INFO,
+  LOG_DEBUG,
+  LOG_NOISE,
+};
+
 namespace gplog {
   struct record {
     virtual ~record();
@@ -16,8 +23,9 @@ namespace gplog {
   };
 
   struct new_generation : record {
+    int idx;
     int n;
-    new_generation(int n);
+    new_generation(int idx, int n);
     void dump(std::ostream &s) const;
     record *clone() const;
   };
@@ -34,8 +42,9 @@ namespace gplog {
 
   struct update_champion : record {
     int id;
+    int size;
     double fitness;
-    update_champion(int id, double fitness);
+    update_champion(int id, int size, double fitness);
     void dump(std::ostream &s) const;
     record *clone() const;
   };
@@ -52,20 +61,28 @@ namespace gplog {
     void dump(std::ostream &s) const;
     record *clone() const;
   };
+
+  struct removed : record {
+    int id;
+    removed(int id);
+    void dump(std::ostream &s) const;
+    record *clone() const;
+  };
 }
 
 class logger {
 private:
   std::list<gplog::record*> records;
-  bool is_recording;
 
 public:
+  log_level recording_level;
+
   logger();
   logger(const logger &original);
   ~logger();
 
   // Use lazy evaluation not to create a record when recording is not active
-  void log(const std::function<gplog::record*()> &generator);
+  void log(log_level level, const std::function<gplog::record*()> &generator);
 
   const unsigned int size() const;
   void start_recording(bool stop_if_false);
