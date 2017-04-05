@@ -64,7 +64,8 @@ namespace gplog {
 
   struct removed : record {
     int id;
-    removed(int id);
+    double ratio;
+    removed(int id, double ratio);
     void dump(std::ostream &s) const;
     record *clone() const;
   };

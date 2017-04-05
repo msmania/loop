@@ -15,9 +15,9 @@ TEST(ground, basic) {
     GROUND_WALL, GROUND_NONE, GROUND_WALL,
     GROUND_WALL, GROUND_WALL, GROUND_WALL,
   }));
-  EXPECT_EQ(g.get(0, 0), GROUND_NONE);
-  EXPECT_EQ(g.get(0, 1), GROUND_NONE);
-  EXPECT_EQ(g.get(0, 2), GROUND_NONE);
+  EXPECT_EQ(g.pixel(0, 0), GROUND_NONE);
+  EXPECT_EQ(g.pixel(0, 1), GROUND_NONE);
+  EXPECT_EQ(g.pixel(0, 2), GROUND_NONE);
 
   field f(3, 1);
   f.get_ground().pixel(2, 0) = GROUND_FOOD;
@@ -34,6 +34,17 @@ external_status &field::get_status(life &life) {
 
 void life::replace_genome(const std::vector<chromosome_type> &new_brain) {
   brain = new_brain;
+}
+
+void life::dump(std::ostream &s) const {
+  for (unsigned int i = 0; i < brain.size() ; ++i) {
+    s << '{';
+    for (unsigned int j = 0; j < brain[i].size(); ++j) {
+      s << static_cast<int>(brain[i][j]) << ',';
+    }
+    s << "},";
+  }
+  s << std::endl;
 }
 
 internal_status &life::get_writable_status() {
@@ -79,6 +90,7 @@ TEST(life, move_turn) {
   EXPECT_EQ(status.x, 0);
   EXPECT_EQ(status.y, 0);
   EXPECT_EQ(b.get_status().energy, 0);
+  EXPECT_EQ(small_world.get_ground().pixel(0, 3), GROUND_NONE);
 
   b.replace_genome({{ACTION_STOP}});
   EXPECT_EQ(b.survive(initial_energy), initial_energy);

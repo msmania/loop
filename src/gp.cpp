@@ -399,9 +399,10 @@ void gp::pool::natural_selection() {
   while (it < cells.end()) {
     double survival_ratio = ((*it)->get_fitness() / champion->get_fitness())
                             * bp.selection_rates_per_generation;
-    if (survival_ratio < bp.ratio_generator->next()) {
+    double dice = bp.ratio_generator->next();
+    if (survival_ratio < dice) {
       global_logger.log(LOG_DEBUG, [&]() {
-        return new gplog::removed((*it)->get_id());
+        return new gplog::removed((*it)->get_id(), survival_ratio);
       });
       it = cells.erase(it);
     }

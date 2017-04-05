@@ -324,11 +324,11 @@ struct test_parameters {
   test_parameters()
     : uniform_dist(ultimate_seed),
       bitswap_ratio_dist(ultimate_seed, 1.0 / 8, .1),
-      deletion_ratio_dist(ultimate_seed, 1.0 / 64, .1),
+      deletion_ratio_dist(ultimate_seed, 1.0 / 16, .1),
       duplication_ratio_dist(ultimate_seed, 1.0 / 16, .1),
       inversion_ratio_dist(ultimate_seed, 1.0 / 32, .1),
-      sco_ratio_dist(ultimate_seed, 1.0 / 64, .1),
-      dco_ratio_dist(ultimate_seed, 1.0 / 128, .1),
+      sco_ratio_dist(ultimate_seed, 1.0 / 32, .1),
+      dco_ratio_dist(ultimate_seed, 1.0 / 64, .1),
       coupling_ratio_dist(ultimate_seed, .3, .1),
       deletion_range_dist(ultimate_seed, 6, 2),
       duplication_range_dist(ultimate_seed, 4, 2),
@@ -348,7 +348,7 @@ struct test_parameters {
     bp.duplication_repeatcount_generator = &duplication_repeatcount_dist;
     bp.inversion_range_generator = &inversion_range_dist;
     bp.crossover_range_generator = &crossover_range_dist;
-    bp.selection_rates_per_generation = .75;
+    bp.selection_rates_per_generation = 1.0;
     bp.fitness_error_margin = 1.0E-6;
   }
 };
@@ -450,11 +450,11 @@ TEST(pool, coupling) {
 
 TEST(pool, main) {
   const int chromo_size = 16;
-  const int test_generation = 30;
+  const int test_generation = 80;
   test_parameters usual;
 
   global_logger.clear_records();
-  global_logger.recording_level = LOG_NOISE;
+  global_logger.recording_level = LOG_INFO;
 
   gp::pool earth(2, {chromo_size, chromo_size});
   earth.set_recording_level(LOG_INFO);

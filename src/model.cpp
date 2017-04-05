@@ -1,6 +1,7 @@
 #include <vector>
 #include <map>
 #include <cmath>
+#include <assert.h>
 #include "global.hpp"
 #include "model.hpp"
 
@@ -13,12 +14,11 @@ ground_2d::ground_2d(int width, int height)
       = pixels[(width + 2) * (i + 1)] = GROUND_WALL;
 }
 
-const ground_type &ground_2d::get(int x, int y) const {
+const ground_type &ground_2d::pixel(int x, int y) const {
   // no boundary check for better performance
   return pixels[(x + 1) + (y + 1) * (width + 2)];
 }
 
-// used in bridge.cpp
 ground_type &ground_2d::pixel(int x, int y) {
   return pixels[(x + 1) + (y + 1) * (width + 2)];
 }
@@ -47,14 +47,16 @@ void field::move(life &life) {
   auto &status = lives[&life];
   int next_x = status.x + move_delta[status.direction][0];
   int next_y = status.y + move_delta[status.direction][1];
-  ground_type next_item = ground.get(next_x, next_y);
+  ground_type &next_item = ground.pixel(next_x, next_y);
   if (next_item == GROUND_WALL)
     life.hit_wall();
   else {
     status.x = next_x;
     status.y = next_y;
-    if (next_item == GROUND_FOOD)
+    if (next_item == GROUND_FOOD) {
       life.take_food();
+      next_item = GROUND_NONE;
+    }
   }
 /*
   std::cout
@@ -81,7 +83,7 @@ double field::sense(life &life, ground_type target) {
     ++distance;
     target_x = status.x + distance * move_delta[status.direction][0];
     target_y = status.y + distance * move_delta[status.direction][1];
-    insight = ground.get(target_x, target_y);
+    insight = ground.pixel(target_x, target_y);
     // Impossible to see through walls
     if (target != GROUND_WALL && insight == GROUND_WALL)
       return .0;
@@ -90,7 +92,7 @@ double field::sense(life &life, ground_type target) {
 }
 
 life::life(field &field, int initial_energy, const genome_type &array)
-  : world(field), brain(array) {
+  : world(field), brain(array), status() {
   status.energy = initial_energy;
   field.add(*this);
 }
@@ -108,9 +110,10 @@ void life::take_food() {
 }
 
 void life::near_jump_helper(bool jump_if_true,
+                            genome_type::iterator &chromo,
                             chromosome_type::iterator &head) {
   // shift the head anyway even if we don't jump
-  int delta = static_cast<int>(*(head++));
+  int delta = static_cast<int>(safe_pop<base_type, 0>(head, *chromo));
   if (jump_if_true)
     head += delta;
 }
@@ -119,7 +122,7 @@ void life::far_jump_helper(bool jump_if_true,
                            genome_type::iterator &chromo,
                            chromosome_type::iterator &head) {
   // shift the head anyway even if we don't jump
-  int delta = static_cast<int>(*(head++));
+  int delta = static_cast<int>(safe_pop<base_type, 0>(head, *chromo));
   if (jump_if_true) {
     int offset = head - chromo->begin();
     circular_shift(brain, chromo, delta);
@@ -130,12 +133,13 @@ void life::far_jump_helper(bool jump_if_true,
 int life::action(genome_type::iterator &chromo,
                  chromosome_type::iterator &head) {
   const double jump_threshold = .5;
-  switch(*(head++)) {
+  assert(head >= chromo->begin() && head < chromo->end());
+  switch(safe_pop<base_type, 0>(head, *chromo)) {
   case ACTION_MOVE:
     world.move(*this);
     break;
   case ACTION_TURN:
-    world.turn(*this, static_cast<int>(*(head++)));
+    world.turn(*this, static_cast<int>(safe_pop<base_type, 0>(head, *chromo)));
     break;
   case ACTION_SEE:
     status.working_memory = world.sense(*this, GROUND_WALL);
@@ -150,10 +154,10 @@ int life::action(genome_type::iterator &chromo,
     status.working_memory = status.working_memory * status.working_memory;
     break;
   case ACTION_NEAR_JMP_IF_GREATER:
-    near_jump_helper(status.working_memory > jump_threshold, head);
+    near_jump_helper(status.working_memory > jump_threshold, chromo, head);
     break;
   case ACTION_NEAR_JMP_IF_LESS:
-    near_jump_helper(status.working_memory < jump_threshold, head);
+    near_jump_helper(status.working_memory < jump_threshold, chromo, head);
     break;
   case ACTION_FAR_JMP_IF_GREATER:
     far_jump_helper(status.working_memory > jump_threshold, chromo, head);

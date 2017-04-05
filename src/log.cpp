@@ -63,10 +63,11 @@ gplog::record *gplog::mutation::clone() const {
   return new mutation(*this);
 }
 
-gplog::removed::removed(int id) : id(id) {}
+gplog::removed::removed(int id, double ratio) : id(id), ratio(ratio) {}
 
 void gplog::removed::dump(std::ostream &s) const {
-  s << "removed (id=" << id << ')';
+  s << "removed (id=" << id << ' '
+    << std::fixed << std::setw(8) << std::setprecision(6) << ratio << ')';
 }
 
 gplog::record *gplog::removed::clone() const {

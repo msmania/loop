@@ -25,6 +25,8 @@ TEST(global, combination) {
     EXPECT_EQ(a, 0);
     EXPECT_EQ(b, 0);
   }
+
+  combination2(24320, 0.92264681925656611, a, b);
 }
 
 TEST(global, circular_shift) {

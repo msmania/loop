@@ -15,3 +15,9 @@ void circular_shift(std::vector<T> &v,
     it = v.begin() + (it - v.end()) % v.size();
   }
 }
+
+template <class T, T def>
+T safe_pop(typename std::vector<T>::iterator &it,
+           const std::vector<T> &v) {
+  return (it < v.end()) ? *(it++) : def;
+}

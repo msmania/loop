@@ -38,7 +38,7 @@ private:
 
 public:
   ground_2d(int width, int height);
-  const ground_type &get(int x, int y) const;
+  const ground_type &pixel(int x, int y) const;
   ground_type &pixel(int x, int y);
   const std::vector<ground_type> &get_pixels() const;
 };
@@ -70,6 +70,7 @@ private:
   int action(genome_type::iterator &chromo,
              chromosome_type::iterator &head);
   static void near_jump_helper(bool jump_if_true,
+                               genome_type::iterator &chromo,
                                chromosome_type::iterator &head);
   void far_jump_helper(bool jump_if_true,
                        genome_type::iterator &chromo,
@@ -85,4 +86,5 @@ public:
   external_status &get_external_status();
   internal_status &get_writable_status();
   void replace_genome(const genome_type &new_genome);
+  void dump(std::ostream &s) const;
 };
