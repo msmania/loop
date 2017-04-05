@@ -45,6 +45,7 @@ namespace gp {
     rng_base<double> *single_crossover_ratio_per_base = &static_ratio_generator;
     rng_base<double> *double_crossover_ratio_per_base = &static_ratio_generator;
     rng_base<double> *coupling_rates_per_generation = &static_ratio_generator;
+    rng_base<double> *natural_selection_dice = &static_ratio_generator;
     rng_base<int> *deletion_range_generator = &static_int_generator;
     rng_base<int> *duplication_range_generator = &static_int_generator;
     rng_base<int> *duplication_repeatcount_generator = &static_int_generator;

@@ -343,6 +343,7 @@ struct test_parameters {
     bp.single_crossover_ratio_per_base = &sco_ratio_dist;
     bp.double_crossover_ratio_per_base = &dco_ratio_dist;
     bp.coupling_rates_per_generation = &coupling_ratio_dist;
+    bp.natural_selection_dice = &uniform_dist;
     bp.deletion_range_generator = &deletion_range_dist;
     bp.duplication_range_generator = &duplication_range_dist;
     bp.duplication_repeatcount_generator = &duplication_repeatcount_dist;
@@ -413,7 +414,8 @@ TEST(pool, coupling) {
   usual.bp.coupling_rates_per_generation = &coupling_ratio_dist;
 
   // Ensure natural selection does not happen
-  usual.bp.selection_rates_per_generation = DBL_MAX;
+  gp::rng_base<double> always_negative(-0.1);
+  usual.bp.natural_selection_dice = &always_negative;
 
   gp::pool pool1(2, {chromo_size, chromo_size});
   pool1.params() = usual.bp;
@@ -439,6 +441,9 @@ TEST(pool, coupling) {
 
   // Ensure nothing is selected
   usual.bp.selection_rates_per_generation = .0;
+
+  // Revert the dice to the default
+  usual.bp.natural_selection_dice = &usual.uniform_dist;
 
   gp::pool pool2(2, {chromo_size, chromo_size});
   pool2.params() = usual.bp;
