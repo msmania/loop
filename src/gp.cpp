@@ -5,22 +5,44 @@
 #include "global.hpp"
 #include "gp.hpp"
 
-gp::rng_real::rng_real(unsigned int seed)
-  : rng_base(.0), generator(seed), distribution() {}
+gp::rng_real_uniform::rng_real_uniform()
+  : rng_base(.0), generator(), distribution() {}
 
-double gp::rng_real::next() {
+gp::rng_real_uniform::rng_real_uniform(unsigned int seed)
+  : rng_base(.0), generator(seed), distribution(0.0, 1.0) {}
+
+void gp::rng_real_uniform::reset(unsigned int seed) {
+  generator.seed(seed);
+}
+
+double gp::rng_real_uniform::next() {
   return distribution(generator);
 }
 
+gp::rng_real_norm::rng_real_norm()
+  : rng_base(.0), generator(), distribution() {}
+
 gp::rng_real_norm::rng_real_norm(unsigned int seed, double mean, double sd)
   : rng_base(.0), generator(seed), distribution(mean, sd) {}
+
+void gp::rng_real_norm::reset(unsigned int seed, double mean, double sd) {
+  generator.seed(seed);
+  distribution.param(std::normal_distribution<double>::param_type(mean, sd));
+}
 
 double gp::rng_real_norm::next() {
   return distribution(generator);
 }
 
+gp::rng_int_norm::rng_int_norm()
+  : rng_base(0), generator() {}
+
 gp::rng_int_norm::rng_int_norm(unsigned int seed, double mean, double sd)
   : rng_base(0), generator(seed, mean, sd) {}
+
+void gp::rng_int_norm::reset(unsigned int seed, double mean, double sd) {
+  generator.reset(seed, mean, sd);
+}
 
 int gp::rng_int_norm::next() {
   return static_cast<int>(generator.next());
@@ -28,6 +50,42 @@ int gp::rng_int_norm::next() {
 
 gp::rng_base<double> gp::biological_parameters::static_ratio_generator(.0);
 gp::rng_base<int> gp::biological_parameters::static_int_generator(0);
+
+gp::parameterset_base::parameterset_base() : biological_parameters() {
+  ratio_generator = &uniform_dist;
+  mutation_ratio_per_base = &bitswap_ratio_dist;
+  deletion_ratio_per_base = &deletion_ratio_dist;
+  duplication_ratio_per_base = &duplication_ratio_dist;
+  inversion_ratio_per_base = &inversion_ratio_dist;
+  single_crossover_ratio_per_base = &sco_ratio_dist;
+  double_crossover_ratio_per_base = &dco_ratio_dist;
+  coupling_rates_per_generation = &coupling_ratio_dist;
+  natural_selection_dice = &uniform_dist;
+  deletion_range_generator = &deletion_range_dist;
+  duplication_range_generator = &duplication_range_dist;
+  duplication_repeatcount_generator = &duplication_repeatcount_dist;
+  inversion_range_generator = &inversion_range_dist;
+  crossover_range_generator = &crossover_range_dist;
+}
+
+void gp::parameterset_base::init_with_usual_set(int seed) {
+  uniform_dist.reset(seed);
+  bitswap_ratio_dist.reset(seed, 1.0 / 8, .1);
+  deletion_ratio_dist.reset(seed, 1.0 / 16, .1);
+  duplication_ratio_dist.reset(seed, 1.0 / 16, .1);
+  inversion_ratio_dist.reset(seed, 1.0 / 32, .1);
+  sco_ratio_dist.reset(seed, 1.0 / 32, .1);
+  dco_ratio_dist.reset(seed, 1.0 / 64, .1);
+  coupling_ratio_dist.reset(seed, .3, .1);
+  deletion_range_dist.reset(seed, 6, 2);
+  duplication_range_dist.reset(seed, 4, 2);
+  duplication_repeatcount_dist.reset(seed, 2, .5);
+  inversion_range_dist.reset(seed, 10, 2);
+  crossover_range_dist.reset(seed, 4, 2);
+
+  selection_rates_per_generation = 1.0;
+  fitness_error_margin = 1.0E-6;
+}
 
 gp::chromosome::chromosome(int size, base_type initial_value)
   : data(size, initial_value), mutation_records() {}
@@ -362,8 +420,11 @@ void gp::cell::spawn(const cell &mate,
   child2 = clone2;
 }
 
-gp::pool::pool(int n, const std::vector<int> &protobiont)
+gp::pool::pool(int n,
+               const std::vector<int> &protobiont,
+               biological_parameters &bp)
   : cells(n, nullptr),
+    bp(bp),
     champion(nullptr),
     current_generation(0) {
   for (int i = 0; i < n; ++i) {
@@ -382,10 +443,6 @@ gp::pool::~pool() {
   }
   delete champion;
   champion = nullptr;
-}
-
-gp::biological_parameters &gp::pool::params() {
-  return bp;
 }
 
 void gp::pool::set_recording_level(log_level level) {

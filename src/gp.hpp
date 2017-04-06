@@ -11,32 +11,44 @@ namespace gp {
     }
   };
 
-  struct rng_real : rng_base<double> {
+  struct rng_real_uniform : rng_base<double> {
     std::default_random_engine generator;
     std::uniform_real_distribution<double> distribution;
-    rng_real(unsigned int seed);
+    rng_real_uniform();
+    rng_real_uniform(unsigned int seed);
+    void reset(unsigned int seed);
     double next();
   };
 
   struct rng_real_norm : rng_base<double> {
     std::default_random_engine generator;
     std::normal_distribution<double> distribution;
+    rng_real_norm();
     rng_real_norm(unsigned int seed, double mean, double sd);
+    void reset(unsigned int seed, double mean, double sd);
     double next();
   };
 
   struct rng_int_norm : rng_base<int> {
     rng_real_norm generator;
+    rng_int_norm();
     rng_int_norm(unsigned int seed, double mean, double sd);
+    void reset(unsigned int seed, double mean, double sd);
     int next();
   };
 
   const int BASE_BITS = 4; // base is 4bit type
 
-  struct biological_parameters {
+  class biological_parameters {
+  private:
     static rng_base<double> static_ratio_generator;
     static rng_base<int> static_int_generator;
 
+  protected:
+    biological_parameters() {} // protect instantiation
+
+  public:
+    // Define generators as pointer as they need to be mutable
     rng_base<double> *ratio_generator = &static_ratio_generator;
     rng_base<double> *mutation_ratio_per_base = &static_ratio_generator;
     rng_base<double> *deletion_ratio_per_base = &static_ratio_generator;
@@ -54,6 +66,25 @@ namespace gp {
 
     double selection_rates_per_generation = .0;
     double fitness_error_margin = .0;
+  };
+
+  struct parameterset_base : biological_parameters {
+    rng_real_uniform uniform_dist;
+    rng_real_norm bitswap_ratio_dist;
+    rng_real_norm deletion_ratio_dist;
+    rng_real_norm duplication_ratio_dist;
+    rng_real_norm inversion_ratio_dist;
+    rng_real_norm sco_ratio_dist;
+    rng_real_norm dco_ratio_dist;
+    rng_real_norm coupling_ratio_dist;
+    rng_int_norm deletion_range_dist;
+    rng_int_norm duplication_range_dist;
+    rng_int_norm duplication_repeatcount_dist;
+    rng_int_norm inversion_range_dist;
+    rng_int_norm crossover_range_dist;
+
+    parameterset_base();
+    void init_with_usual_set(int seed);
   };
 
   class chromosome {
@@ -124,7 +155,7 @@ namespace gp {
   class pool {
   private:
     std::vector<cell*> cells;
-    biological_parameters bp;
+    biological_parameters &bp;
     cell *champion;
     int current_generation;
 
@@ -132,12 +163,13 @@ namespace gp {
     void update_champion(const cell &new_born);
 
   public:
-    pool(int n, const std::vector<int> &protobiont);
+    pool(int n,
+         const std::vector<int> &protobiont,
+         biological_parameters &bp);
     virtual ~pool();
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s) const;
     void verify_fitness() const;
-    biological_parameters &params();
     void set_recording_level(log_level level);
     void next_generation();
 

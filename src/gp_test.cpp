@@ -304,56 +304,6 @@ void gp::cell::dump_history(std::ostream &s, const char *prefix) const {
   }
 }
 
-struct test_parameters {
-  const unsigned int ultimate_seed = 42;
-  gp::rng_real uniform_dist;
-  gp::rng_real_norm bitswap_ratio_dist;
-  gp::rng_real_norm deletion_ratio_dist;
-  gp::rng_real_norm duplication_ratio_dist;
-  gp::rng_real_norm inversion_ratio_dist;
-  gp::rng_real_norm sco_ratio_dist;
-  gp::rng_real_norm dco_ratio_dist;
-  gp::rng_real_norm coupling_ratio_dist;
-  gp::rng_int_norm deletion_range_dist;
-  gp::rng_int_norm duplication_range_dist;
-  gp::rng_int_norm duplication_repeatcount_dist;
-  gp::rng_int_norm inversion_range_dist;
-  gp::rng_int_norm crossover_range_dist;
-  gp::biological_parameters bp;
-
-  test_parameters()
-    : uniform_dist(ultimate_seed),
-      bitswap_ratio_dist(ultimate_seed, 1.0 / 8, .1),
-      deletion_ratio_dist(ultimate_seed, 1.0 / 16, .1),
-      duplication_ratio_dist(ultimate_seed, 1.0 / 16, .1),
-      inversion_ratio_dist(ultimate_seed, 1.0 / 32, .1),
-      sco_ratio_dist(ultimate_seed, 1.0 / 32, .1),
-      dco_ratio_dist(ultimate_seed, 1.0 / 64, .1),
-      coupling_ratio_dist(ultimate_seed, .3, .1),
-      deletion_range_dist(ultimate_seed, 6, 2),
-      duplication_range_dist(ultimate_seed, 4, 2),
-      duplication_repeatcount_dist(ultimate_seed, 2, .5),
-      inversion_range_dist(ultimate_seed, 10, 2),
-      crossover_range_dist(ultimate_seed, 4, 2) {
-    bp.ratio_generator = &uniform_dist;
-    bp.mutation_ratio_per_base = &bitswap_ratio_dist;
-    bp.deletion_ratio_per_base = &deletion_ratio_dist;
-    bp.duplication_ratio_per_base = &duplication_ratio_dist;
-    bp.inversion_ratio_per_base = &inversion_ratio_dist;
-    bp.single_crossover_ratio_per_base = &sco_ratio_dist;
-    bp.double_crossover_ratio_per_base = &dco_ratio_dist;
-    bp.coupling_rates_per_generation = &coupling_ratio_dist;
-    bp.natural_selection_dice = &uniform_dist;
-    bp.deletion_range_generator = &deletion_range_dist;
-    bp.duplication_range_generator = &duplication_range_dist;
-    bp.duplication_repeatcount_generator = &duplication_repeatcount_dist;
-    bp.inversion_range_generator = &inversion_range_dist;
-    bp.crossover_range_generator = &crossover_range_dist;
-    bp.selection_rates_per_generation = 1.0;
-    bp.fitness_error_margin = 1.0E-6;
-  }
-};
-
 TEST(cell, basic) {
   std::stringstream ss;
   gp::cell l0({3, 1, 0, -4, 4});
@@ -366,9 +316,10 @@ TEST(cell, basic) {
   l1.set_recording_level(LOG_NOISE);
   l2.set_recording_level(LOG_NOISE);
 
-  test_parameters usual;
+  gp::parameterset_base usual;
+
   gp::cell *child1, *child2;
-  l1.spawn(l2, usual.bp, child1, child2);
+  l1.spawn(l2, usual, child1, child2);
 /*
   child1->dump(std::cout);
   child1->dump_history(std::cout);
@@ -406,19 +357,19 @@ const gp::cell &gp::pool::get_best() const {
 
 TEST(pool, coupling) {
   const int chromo_size = 16;
-  const int test_generation = 10;
-  test_parameters usual;
+  const int test_generation = 1;
+  gp::parameterset_base bp;
+  bp.init_with_usual_set(42);
 
   // Ensure each generation has 2^(N+1)-2 cells
   gp::rng_base<double> coupling_ratio_dist(.5);
-  usual.bp.coupling_rates_per_generation = &coupling_ratio_dist;
+  bp.coupling_rates_per_generation = &coupling_ratio_dist;
 
   // Ensure natural selection does not happen
   gp::rng_base<double> always_negative(-0.1);
-  usual.bp.natural_selection_dice = &always_negative;
+  bp.natural_selection_dice = &always_negative;
 
-  gp::pool pool1(2, {chromo_size, chromo_size});
-  pool1.params() = usual.bp;
+  gp::pool pool1(2, {chromo_size, chromo_size}, bp);
   pool1.set_recording_level(LOG_INFO);
   global_logger.clear_records();
   global_logger.recording_level = LOG_NOISE;
@@ -440,13 +391,12 @@ TEST(pool, coupling) {
   }
 
   // Ensure nothing is selected
-  usual.bp.selection_rates_per_generation = .0;
+  bp.selection_rates_per_generation = .0;
 
   // Revert the dice to the default
-  usual.bp.natural_selection_dice = &usual.uniform_dist;
+  bp.natural_selection_dice = &bp.uniform_dist;
 
-  gp::pool pool2(2, {chromo_size, chromo_size});
-  pool2.params() = usual.bp;
+  gp::pool pool2(2, {chromo_size, chromo_size}, bp);
   for (int i = 0; i < test_generation; ++i) {
     pool2.next_generation();
   }
@@ -456,14 +406,14 @@ TEST(pool, coupling) {
 TEST(pool, main) {
   const int chromo_size = 16;
   const int test_generation = 80;
-  test_parameters usual;
+  gp::parameterset_base bp;
+  bp.init_with_usual_set(42);
 
   global_logger.clear_records();
   global_logger.recording_level = LOG_INFO;
 
-  gp::pool earth(2, {chromo_size, chromo_size});
+  gp::pool earth(2, {chromo_size, chromo_size}, bp);
   earth.set_recording_level(LOG_INFO);
-  earth.params() = usual.bp;
 
   for (int i = 0; i < test_generation; ++i) {
     earth.next_generation();
