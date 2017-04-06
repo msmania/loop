@@ -5,8 +5,6 @@
 #include <functional>
 #include "log.hpp"
 
-logger global_logger;
-
 gplog::record::~record() {}
 
 gplog::new_generation::new_generation(int idx, int n) : idx(idx), n(n) {}

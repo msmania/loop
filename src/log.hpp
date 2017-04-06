@@ -91,5 +91,3 @@ public:
   void save(const char *filename, const char *prefix_per_line) const;
   void dump(std::ostream &s, const char *prefix_per_line) const;
 };
-
-extern logger global_logger;

@@ -16,13 +16,6 @@ const logger &gp::chromosome::get_history() const {
   return mutation_records;
 }
 
-void gp::chromosome::dump(std::ostream &s) const {
-  static const char htoc[] = "0123456789ABCDEF";
-  for (auto &c : data) {
-    s << htoc[c];
-  }
-}
-
 TEST(chromosome, mutate_bitflip) {
   int N = 100;
   const std::vector<char> zeros(N, 0);
@@ -264,19 +257,6 @@ TEST(chromosome, mutate_double_crossover) {
   EXPECT_EQ(ch2.get_history().size(), 7u);
 }
 
-void gp::cell::dump(std::ostream &s) const {
-  s << id << ','
-    << generation << ','
-    << std::fixed << std::setw(8) << std::setprecision(6) << fitness << ',';
-  for (size_t i = 0; i < chromos.size(); ++i) {
-    if (i > 0) s << '|';
-    if (chromos[i]) {
-      chromos[i]->dump(s);
-    }
-  }
-  s << std::endl;
-}
-
 TEST(chromosome, export) {
   gp::chromosome ch(5, 1);
   ch.mutate_bitflip(ch.pos(0 * gp::BASE_BITS + 0));
@@ -351,10 +331,6 @@ const std::vector<gp::cell*> &gp::pool::get_cells() const {
   return cells;
 }
 
-const gp::cell &gp::pool::get_best() const {
-  return *champion;
-}
-
 TEST(pool, coupling) {
   const int chromo_size = 16;
   const int test_generation = 1;
@@ -371,13 +347,12 @@ TEST(pool, coupling) {
 
   gp::pool pool1(2, {chromo_size, chromo_size}, bp);
   pool1.set_recording_level(LOG_INFO);
-  global_logger.clear_records();
-  global_logger.recording_level = LOG_NOISE;
+  pool1.pool_history.recording_level = LOG_NOISE;
   for (int i = 0; i < test_generation; ++i) {
     pool1.next_generation();
   }
   EXPECT_EQ(pool1.get_cells().size(), (2u << (test_generation + 1)) - 2);
-  global_logger.save("loop.log", "#");
+  pool1.pool_history.save("loop.log", "#");
   std::ofstream outfile;
   outfile.open("out");
   if (outfile.is_open()) {
@@ -405,21 +380,19 @@ TEST(pool, coupling) {
 
 TEST(pool, main) {
   const int chromo_size = 16;
-  const int test_generation = 80;
+  const int test_generation = 20;
   gp::parameterset_base bp;
   bp.init_with_usual_set(42);
 
-  global_logger.clear_records();
-  global_logger.recording_level = LOG_INFO;
-
   gp::pool earth(2, {chromo_size, chromo_size}, bp);
+  earth.pool_history.recording_level = LOG_INFO;
   earth.set_recording_level(LOG_INFO);
 
   for (int i = 0; i < test_generation; ++i) {
     earth.next_generation();
   }
 
-  global_logger.save("loop.log", "#");
+  earth.pool_history.save("loop.log", "#");
   std::ofstream outfile;
   outfile.open("out");
   if (outfile.is_open()) {

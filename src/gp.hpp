@@ -163,14 +163,16 @@ namespace gp {
     void update_champion(const cell &new_born);
 
   public:
+    logger pool_history;
+
     pool(int n,
          const std::vector<int> &protobiont,
          biological_parameters &bp);
     virtual ~pool();
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s) const;
-    void verify_fitness() const;
     void set_recording_level(log_level level);
+    int get_generation() const;
     void next_generation();
 
     const std::vector<cell*> &get_cells() const;

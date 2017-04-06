@@ -37,6 +37,7 @@ LIBS=\
 	-lgtest_main\
 	-lgmock\
 	-lpthread\
+	-lreadline\
 
 all: default test
 default: $(BIN_DIR)/$(PROD_TARGET)

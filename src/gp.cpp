@@ -426,7 +426,8 @@ gp::pool::pool(int n,
   : cells(n, nullptr),
     bp(bp),
     champion(nullptr),
-    current_generation(0) {
+    current_generation(0),
+    pool_history() {
   for (int i = 0; i < n; ++i) {
     cells[i] = new cell(protobiont);
     cells[i]->update_fitness();
@@ -457,7 +458,7 @@ void gp::pool::natural_selection() {
     double survival_ratio = ((*it)->get_fitness() / champion->get_fitness())
                             * bp.selection_rates_per_generation;
     if (survival_ratio < bp.natural_selection_dice->next()) {
-      global_logger.log(LOG_DEBUG, [&]() {
+      pool_history.log(LOG_DEBUG, [&]() {
         return new gplog::removed((*it)->get_id(), survival_ratio);
       });
       it = cells.erase(it);
@@ -475,12 +476,16 @@ void gp::pool::update_champion(const cell &new_born) {
           && new_born.size() < champion->size())) {
     delete champion;
     champion = new cell(new_born);
-    global_logger.log(LOG_INFO, [&]() {
+    pool_history.log(LOG_INFO, [&]() {
       return new gplog::update_champion(champion->get_id(),
                                         champion->size(),
                                         champion->get_fitness());
     });
   }
+}
+
+int gp::pool::get_generation() const {
+  return current_generation;
 }
 
 void gp::pool::next_generation() {
@@ -496,7 +501,7 @@ void gp::pool::next_generation() {
     gp::cell *child1, *child2;
     cells[idx1]->spawn(*cells[idx2], bp, child1, child2);
 
-    global_logger.log(LOG_INFO, [&]() {
+    pool_history.log(LOG_INFO, [&]() {
       return new gplog::spawn(cells[idx1]->get_id(),
                               cells[idx2]->get_id(),
                               child1->get_id(),
@@ -514,7 +519,7 @@ void gp::pool::next_generation() {
   natural_selection();
   ++current_generation;
   num_cells = cells.size();
-  global_logger.log(LOG_INFO, [&]() {
+  pool_history.log(LOG_INFO, [&]() {
     return new gplog::new_generation(current_generation, num_cells);
   });
 }
