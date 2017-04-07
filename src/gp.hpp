@@ -9,6 +9,13 @@ namespace gp {
     virtual T next() {
       return default_value;
     }
+    virtual void dump(std::ostream &s) const {
+      s << default_value;
+    }
+
+    template <class TT>
+    friend std::ostream& operator<<(std::ostream &s,
+                                    const gp::rng_base<TT> &rng);
   };
 
   struct rng_real_uniform : rng_base<double> {
@@ -18,6 +25,7 @@ namespace gp {
     rng_real_uniform(unsigned int seed);
     void reset(unsigned int seed);
     double next();
+    void dump(std::ostream &s) const;
   };
 
   struct rng_real_norm : rng_base<double> {
@@ -27,6 +35,7 @@ namespace gp {
     rng_real_norm(unsigned int seed, double mean, double sd);
     void reset(unsigned int seed, double mean, double sd);
     double next();
+    void dump(std::ostream &s) const;
   };
 
   struct rng_int_norm : rng_base<int> {
@@ -35,6 +44,7 @@ namespace gp {
     rng_int_norm(unsigned int seed, double mean, double sd);
     void reset(unsigned int seed, double mean, double sd);
     int next();
+    void dump(std::ostream &s) const;
   };
 
   const int BASE_BITS = 4; // base is 4bit type
@@ -66,6 +76,8 @@ namespace gp {
 
     double selection_rates_per_generation = .0;
     double fitness_error_margin = .0;
+
+    void dump(std::ostream &s) const;
   };
 
   struct parameterset_base : biological_parameters {
@@ -85,6 +97,7 @@ namespace gp {
 
     parameterset_base();
     void init_with_usual_set(int seed);
+    bool load(std::istream &s);
   };
 
   class chromosome {

@@ -1,4 +1,6 @@
+#include <functional>
 #include <gtest/gtest.h>
+#include <gmock/gmock.h>
 #include "global.hpp"
 
 TEST(global, combination) {
@@ -37,4 +39,37 @@ TEST(global, circular_shift) {
     circular_shift(v, it, i - N);
     EXPECT_EQ(it - v.begin(), i % N);
   }
+}
+
+TEST(global, extract_keyvalues) {
+  std::stringstream ss(
+    "key=value\n"
+    "# ratio_generator=0\n"
+    "multiple_equal_signs=b=c\n"
+    "no_equal_sign\n"
+    " space_before_key= nanto\n"
+    "space_before_after_equal = iitenki  \n"
+    " \t \f \v \n"
+    "\n"
+    "==\n"
+    "=c\n"
+    ";   \n"
+    "EOF");
+  std::vector<std::string> keys;
+  std::vector<std::string> values;
+  extract_keyvalues(ss, [&](const std::string &key,
+                            const std::string &value) {
+    keys.push_back(key);
+    values.push_back(value);
+  });
+  EXPECT_THAT(keys, testing::ElementsAre(
+    "key",
+    "multiple_equal_signs",
+    " space_before_key",
+    "space_before_after_equal"));
+  EXPECT_THAT(values, testing::ElementsAre(
+    "value",
+    "b=c",
+    "nanto",
+    "iitenki"));
 }

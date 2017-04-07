@@ -21,3 +21,7 @@ T safe_pop(typename std::vector<T>::iterator &it,
            const std::vector<T> &v) {
   return (it < v.end()) ? *(it++) : def;
 }
+
+void extract_keyvalues(std::istream &s,
+  const std::function<void(const std::string &,
+                           const std::string &)> &callback);

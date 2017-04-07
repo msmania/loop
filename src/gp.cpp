@@ -1,3 +1,4 @@
+#include <iostream>
 #include <random>
 #include <list>
 #include <functional>
@@ -85,6 +86,10 @@ void gp::parameterset_base::init_with_usual_set(int seed) {
 
   selection_rates_per_generation = 1.0;
   fitness_error_margin = 1.0E-6;
+}
+
+bool gp::parameterset_base::load(std::istream &s) {
+  return false;
 }
 
 gp::chromosome::chromosome(int size, base_type initial_value)

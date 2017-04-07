@@ -1,5 +1,7 @@
+#include <iostream>
 #include <cmath>
 #include <vector>
+#include <functional>
 #include <assert.h>
 #include "global.hpp"
 
@@ -17,4 +19,29 @@ void combination2(unsigned int num_items,
   }
   else
     a = b = 0;
+}
+
+void extract_keyvalues(std::istream &s,
+  const std::function<void(const std::string &,
+                           const std::string &)> &callback) {
+  const char whitespaces[] = " \f\t\v\n\r";
+  std::string line;
+  while (std::getline(s, line)) {
+    // Skip blank or commented line
+    if (line.empty()
+        || line.find_first_not_of(whitespaces) == std::string::npos
+        || std::string("#;").find(line[0]) != std::string::npos)
+      continue;
+
+    auto equal_sign = line.find('=');
+    if (equal_sign == std::string::npos) continue;
+    auto key = line.substr(0, equal_sign);
+    key.erase(key.find_last_not_of(whitespaces) + 1);
+    if (key.empty()) continue;
+
+    equal_sign = line.find_first_not_of(whitespaces, equal_sign + 1);
+    auto value = line.substr(equal_sign,
+                          line.find_last_not_of(whitespaces) + 1 - equal_sign);
+    callback(key, value);
+  }
 }

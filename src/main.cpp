@@ -2,6 +2,7 @@
 #include <readline/history.h>
 #include <signal.h>
 #include <iostream>
+#include <fstream>
 #include <vector>
 #include <list>
 #include <random>
@@ -58,6 +59,7 @@ private:
       << std::endl
       << "Status:" << std::endl
       << " p    - print parameters" << std::endl
+      << " l    - load parameters" << std::endl
       << " s    - print status" << std::endl
       << " w    - write snapshot" << std::endl
       << " v    - verbose mode" << std::endl
@@ -123,13 +125,32 @@ private:
         std::cout << "No active session." << std::endl;
       }
     }
-    else if (strcmp(command, "p") == 0) {
+    else if (strcmp(command, "s") == 0) {
       if (pool) {
+        std::cout << "Best Individual:" << std::endl;
         pool->get_best().dump(std::cout);
       }
       else {
         std::cout << "No active session." << std::endl;
       }
+    }
+    else if (strcmp(command, "p") == 0) {
+      std::cout << "Biological Parameters:" << std::endl;
+      bp.dump(std::cout);
+    }
+    else if (strcmp(command, "l") == 0) {
+      const char config_file[] = "loop.cfg";
+      std::ifstream infile(config_file);
+      if (infile.is_open()) {
+        if (bp.load(infile))
+          std::cout << "Done." << std::endl;
+        else
+          std::cout << "Failed to load '" << config_file << '\''
+                    << std::endl;
+      }
+      else
+        std::cout << "Failed to open '" << config_file << '\''
+                  << std::endl;
     }
     else if (strcmp(command, "?") == 0) {
       show_commands();

@@ -16,6 +16,29 @@ const logger &gp::chromosome::get_history() const {
   return mutation_records;
 }
 
+TEST(parameters, dump) {
+  std::stringstream ss;
+  gp::parameterset_base bp;
+  bp.dump(ss);
+  EXPECT_STREQ(ss.str().c_str(),
+    "ratio_generator=0-1\n"
+    "mutation_ratio_per_base=0,1\n"
+    "deletion_ratio_per_base=0,1\n"
+    "duplication_ratio_per_base=0,1\n"
+    "inversion_ratio_per_base=0,1\n"
+    "single_crossover_ratio_per_base=0,1\n"
+    "double_crossover_ratio_per_base=0,1\n"
+    "coupling_rates_per_generation=0,1\n"
+    "natural_selection_dice=0-1\n"
+    "deletion_range_generator=0,1\n"
+    "duplication_range_generator=0,1\n"
+    "duplication_repeatcount_generator=0,1\n"
+    "inversion_range_generator=0,1\n"
+    "crossover_range_generator=0,1\n"
+    "selection_rates_per_generation=0\n"
+    "fitness_error_margin=0\n");
+}
+
 TEST(chromosome, mutate_bitflip) {
   int N = 100;
   const std::vector<char> zeros(N, 0);
