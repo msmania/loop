@@ -14,11 +14,37 @@ void combination2(unsigned int num_items,
     long comb_idx = static_cast<long>(d * all_comb) - 1;
     int col = (std::sqrt(9 + 8 * comb_idx) - 3) / 2;
     a = col + 2;
-    b = comb_idx - col * (col + 3) / 2;
+    b = comb_idx - static_cast<long>(col) * (col + 3) / 2;
     assert(a >= 0 && b >= 0);
   }
   else
     a = b = 0;
+}
+
+bool split(const std::string &line,
+           char c,
+           std::string &a,
+           std::string &b) {
+  a = b = "";
+  if (line.empty()) return false;
+
+  const char whitespaces[] = " \f\t\v\n\r";
+  auto begin = line.find_first_not_of(whitespaces);
+  if (begin == std::string::npos) return false;
+
+  auto comma = line.find(c);
+  if (comma == std::string::npos || comma == begin) return false;
+
+  auto end = line.find_last_not_of(whitespaces, comma - 1);
+  a = line.substr(begin, end - begin + 1);
+
+  begin = line.find_first_not_of(whitespaces, comma + 1);
+  if (begin == std::string::npos) return false;
+
+  end = line.find_last_not_of(whitespaces);
+  b = line.substr(begin, end - begin + 1);
+
+  return true;
 }
 
 void extract_keyvalues(std::istream &s,
@@ -33,15 +59,9 @@ void extract_keyvalues(std::istream &s,
         || std::string("#;").find(line[0]) != std::string::npos)
       continue;
 
-    auto equal_sign = line.find('=');
-    if (equal_sign == std::string::npos) continue;
-    auto key = line.substr(0, equal_sign);
-    key.erase(key.find_last_not_of(whitespaces) + 1);
-    if (key.empty()) continue;
-
-    equal_sign = line.find_first_not_of(whitespaces, equal_sign + 1);
-    auto value = line.substr(equal_sign,
-                          line.find_last_not_of(whitespaces) + 1 - equal_sign);
-    callback(key, value);
+    std::string key, value;
+    if (split(line, '=', key, value)) {
+      callback(key, value);
+    }
   }
 }

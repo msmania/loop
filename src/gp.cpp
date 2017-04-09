@@ -1,59 +1,51 @@
 #include <iostream>
 #include <random>
 #include <list>
+#include <map>
 #include <functional>
 #include <assert.h>
 #include "global.hpp"
 #include "gp.hpp"
 
-gp::rng_real_uniform::rng_real_uniform()
+gp::rng_base::rng_base(double def) : default_value(def) {}
+
+double gp::rng_base::next() {
+  return default_value;
+}
+
+gp::rng_uniform::rng_uniform()
   : rng_base(.0), generator(), distribution() {}
 
-gp::rng_real_uniform::rng_real_uniform(unsigned int seed)
+gp::rng_uniform::rng_uniform(unsigned int seed)
   : rng_base(.0), generator(seed), distribution(0.0, 1.0) {}
 
-void gp::rng_real_uniform::reset(unsigned int seed) {
+void gp::rng_uniform::reset(unsigned int seed) {
   generator.seed(seed);
 }
 
-double gp::rng_real_uniform::next() {
+double gp::rng_uniform::next() {
   return distribution(generator);
 }
 
-gp::rng_real_norm::rng_real_norm()
+gp::rng_norm::rng_norm()
   : rng_base(.0), generator(), distribution() {}
 
-gp::rng_real_norm::rng_real_norm(unsigned int seed, double mean, double sd)
+gp::rng_norm::rng_norm(unsigned int seed, double mean, double sd)
   : rng_base(.0), generator(seed), distribution(mean, sd) {}
 
-void gp::rng_real_norm::reset(unsigned int seed, double mean, double sd) {
+void gp::rng_norm::reset(unsigned int seed, double mean, double sd) {
   generator.seed(seed);
   distribution.param(std::normal_distribution<double>::param_type(mean, sd));
 }
 
-double gp::rng_real_norm::next() {
+double gp::rng_norm::next() {
   return distribution(generator);
 }
 
-gp::rng_int_norm::rng_int_norm()
-  : rng_base(0), generator() {}
-
-gp::rng_int_norm::rng_int_norm(unsigned int seed, double mean, double sd)
-  : rng_base(0), generator(seed, mean, sd) {}
-
-void gp::rng_int_norm::reset(unsigned int seed, double mean, double sd) {
-  generator.reset(seed, mean, sd);
-}
-
-int gp::rng_int_norm::next() {
-  return static_cast<int>(generator.next());
-}
-
-gp::rng_base<double> gp::biological_parameters::static_ratio_generator(.0);
-gp::rng_base<int> gp::biological_parameters::static_int_generator(0);
+gp::rng_base gp::biological_parameters::static_generator(.0);
 
 gp::parameterset_base::parameterset_base() : biological_parameters() {
-  ratio_generator = &uniform_dist;
+  ratio_generator = natural_selection_dice = &uniform_dist;
   mutation_ratio_per_base = &bitswap_ratio_dist;
   deletion_ratio_per_base = &deletion_ratio_dist;
   duplication_ratio_per_base = &duplication_ratio_dist;
@@ -61,7 +53,6 @@ gp::parameterset_base::parameterset_base() : biological_parameters() {
   single_crossover_ratio_per_base = &sco_ratio_dist;
   double_crossover_ratio_per_base = &dco_ratio_dist;
   coupling_rates_per_generation = &coupling_ratio_dist;
-  natural_selection_dice = &uniform_dist;
   deletion_range_generator = &deletion_range_dist;
   duplication_range_generator = &duplication_range_dist;
   duplication_repeatcount_generator = &duplication_repeatcount_dist;
@@ -88,8 +79,89 @@ void gp::parameterset_base::init_with_usual_set(int seed) {
   fitness_error_margin = 1.0E-6;
 }
 
-bool gp::parameterset_base::load(std::istream &s) {
-  return false;
+void gp::parameterset_base::load(std::istream &s) {
+  struct parameter_value {
+    enum {INT, DOUBLE, RNG} type;
+    union general_field {
+      rng_norm parameterset_base::*field_rng;
+      double parameterset_base::*field_double;
+
+      // G++ cannot handle initializers of union in map, throwing
+      // internal compiler error in reshape_init_class.  To workaround
+      // that, define the following ctors
+      general_field() {}
+      general_field(rng_norm parameterset_base::*f) : field_rng(f) {}
+      general_field(double parameterset_base::*f) : field_double(f) {}
+    } u;
+    std::string value;
+  };
+
+  static std::map<std::string, parameter_value> defined_parameters = {
+    {"seed", {parameter_value::INT}},
+    {"selection_rates_per_generation", {parameter_value::DOUBLE, {&parameterset_base::selection_rates_per_generation}}},
+    {"coupling_rates_per_generation", {parameter_value::RNG, {&parameterset_base::coupling_ratio_dist}}},
+    {"mutation_ratio_per_base", {parameter_value::RNG, {&parameterset_base::bitswap_ratio_dist}}},
+    {"deletion_ratio_per_base", {parameter_value::RNG, {&parameterset_base::deletion_ratio_dist}}},
+    {"deletion_range_generator", {parameter_value::RNG, {&parameterset_base::deletion_range_dist}}},
+    {"duplication_ratio_per_base", {parameter_value::RNG, {&parameterset_base::duplication_ratio_dist}}},
+    {"duplication_range_generator", {parameter_value::RNG, {&parameterset_base::duplication_range_dist}}},
+    {"duplication_repeatcount_generator", {parameter_value::RNG, {&parameterset_base::duplication_repeatcount_dist}}},
+    {"inversion_ratio_per_base", {parameter_value::RNG, {&parameterset_base::inversion_ratio_dist}}},
+    {"inversion_range_generator", {parameter_value::RNG, {&parameterset_base::inversion_range_dist}}},
+    {"single_crossover_ratio_per_base", {parameter_value::RNG, {&parameterset_base::sco_ratio_dist}}},
+    {"double_crossover_ratio_per_base", {parameter_value::RNG, {&parameterset_base::dco_ratio_dist}}},
+    {"crossover_range_generator", {parameter_value::RNG, {&parameterset_base::crossover_range_dist}}},
+  };
+
+  for (auto it : defined_parameters)
+    it.second.value = "";
+
+  extract_keyvalues(s, [&](const std::string &key,
+                           const std::string &value) {
+    auto found = defined_parameters.find(key);
+    if (found != defined_parameters.end())
+      found->second.value = value;
+  });
+  int seed;
+  try {
+    seed = std::stoi(defined_parameters["seed"].value);
+  }
+  catch (std::exception e) {
+    seed = 0;
+  }
+
+  uniform_dist.reset(seed);
+
+  std::string a, b;
+  double d1, d2;
+  for (auto it : defined_parameters) {
+    switch (it.second.type) {
+    case parameter_value::RNG:
+      if (split(it.second.value, ',', a, b)) {
+        try {
+          d1 = std::stod(a);
+          d2 = std::stod(b);
+        }
+        catch (std::exception e) {
+          d1 = d2 = .0;
+        }
+        (this->*(it.second.u.field_rng)).reset(seed, d1, d2);
+      }
+      break;
+    case parameter_value::DOUBLE:
+      try {
+        d1 = std::stod(it.second.value);
+      }
+      catch (std::exception e) {
+        d1 = .0;
+      }
+      (this->*(it.second.u.field_double)) = d1;
+      break;
+    case parameter_value::INT:
+    default:
+      break;
+    }
+  }
 }
 
 gp::chromosome::chromosome(int size, base_type initial_value)

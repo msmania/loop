@@ -29,6 +29,7 @@ TEST(global, combination) {
   }
 
   combination2(24320, 0.92264681925656611, a, b);
+  combination2(61574, 0.78337647675303224, a, b);
 }
 
 TEST(global, circular_shift) {
@@ -39,6 +40,40 @@ TEST(global, circular_shift) {
     circular_shift(v, it, i - N);
     EXPECT_EQ(it - v.begin(), i % N);
   }
+}
+
+TEST(global, split) {
+  std::string a, b;
+  EXPECT_EQ(split("", ',', a, b), false);
+  EXPECT_EQ(split(",", ',', a, b), false);
+  EXPECT_EQ(split("\t\t", ',', a, b), false);
+  EXPECT_EQ(split("abcdef", ',', a, b), false);
+  EXPECT_EQ(split("abc,", ',', a, b), false);
+  EXPECT_EQ(split(",def", ',', a, b), false);
+
+  EXPECT_EQ(split(" 1, 2, 3, 4 ", ',', a, b), true);
+  EXPECT_STREQ(a.c_str(), "1");
+  EXPECT_STREQ(b.c_str(), "2, 3, 4");
+
+  EXPECT_EQ(split(" 1 2 , 3 4 ", ',', a, b), true);
+  EXPECT_STREQ(a.c_str(), "1 2");
+  EXPECT_STREQ(b.c_str(), "3 4");
+
+  EXPECT_EQ(split("a ,b ", ',', a, b), true);
+  EXPECT_STREQ(a.c_str(), "a");
+  EXPECT_STREQ(b.c_str(), "b");
+
+  EXPECT_EQ(split(" a, b", ',', a, b), true);
+  EXPECT_STREQ(a.c_str(), "a");
+  EXPECT_STREQ(b.c_str(), "b");
+
+  EXPECT_EQ(split(" a , b ", ',', a, b), true);
+  EXPECT_STREQ(a.c_str(), "a");
+  EXPECT_STREQ(b.c_str(), "b");
+
+  EXPECT_EQ(split("a,b", ',', a, b), true);
+  EXPECT_STREQ(a.c_str(), "a");
+  EXPECT_STREQ(b.c_str(), "b");
 }
 
 TEST(global, extract_keyvalues) {
@@ -65,7 +100,7 @@ TEST(global, extract_keyvalues) {
   EXPECT_THAT(keys, testing::ElementsAre(
     "key",
     "multiple_equal_signs",
-    " space_before_key",
+    "space_before_key",
     "space_before_after_equal"));
   EXPECT_THAT(values, testing::ElementsAre(
     "value",

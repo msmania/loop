@@ -16,27 +16,69 @@ const logger &gp::chromosome::get_history() const {
   return mutation_records;
 }
 
-TEST(parameters, dump) {
-  std::stringstream ss;
+TEST(parameters, inout) {
+  std::stringstream ss1;
   gp::parameterset_base bp;
-  bp.dump(ss);
-  EXPECT_STREQ(ss.str().c_str(),
-    "ratio_generator=0-1\n"
-    "mutation_ratio_per_base=0,1\n"
-    "deletion_ratio_per_base=0,1\n"
-    "duplication_ratio_per_base=0,1\n"
-    "inversion_ratio_per_base=0,1\n"
-    "single_crossover_ratio_per_base=0,1\n"
-    "double_crossover_ratio_per_base=0,1\n"
-    "coupling_rates_per_generation=0,1\n"
-    "natural_selection_dice=0-1\n"
-    "deletion_range_generator=0,1\n"
-    "duplication_range_generator=0,1\n"
-    "duplication_repeatcount_generator=0,1\n"
-    "inversion_range_generator=0,1\n"
-    "crossover_range_generator=0,1\n"
-    "selection_rates_per_generation=0\n"
-    "fitness_error_margin=0\n");
+  bp.dump(ss1);
+  EXPECT_STREQ(ss1.str().c_str(),
+    "mutation_ratio_per_base = 0,1\n"
+    "deletion_ratio_per_base = 0,1\n"
+    "deletion_range_generator = 0,1\n"
+    "duplication_ratio_per_base = 0,1\n"
+    "duplication_range_generator = 0,1\n"
+    "duplication_repeatcount_generator = 0,1\n"
+    "inversion_ratio_per_base = 0,1\n"
+    "inversion_range_generator = 0,1\n"
+    "single_crossover_ratio_per_base = 0,1\n"
+    "double_crossover_ratio_per_base = 0,1\n"
+    "crossover_range_generator = 0,1\n"
+    "coupling_rates_per_generation = 0,1\n"
+    "selection_rates_per_generation = 0\n");
+
+  ss1.str("unsupported = 0\n"
+         "mutation_ratio_per_base = 10\n"
+         "deletion_ratio_per_base = 0,-10\n"
+         "deletion_range_generator = 1.0e-5, 2\n"
+         "duplication_ratio_per_base = 1,3");
+  bp.load(ss1);
+  std::stringstream ss2;
+  ss2.str("");
+  bp.dump(ss2);
+  EXPECT_STREQ(ss2.str().c_str(),
+    "mutation_ratio_per_base = 0,1\n"
+    "deletion_ratio_per_base = 0,-10\n"
+    "deletion_range_generator = 1e-05,2\n"
+    "duplication_ratio_per_base = 1,3\n"
+    "duplication_range_generator = 0,1\n"
+    "duplication_repeatcount_generator = 0,1\n"
+    "inversion_ratio_per_base = 0,1\n"
+    "inversion_range_generator = 0,1\n"
+    "single_crossover_ratio_per_base = 0,1\n"
+    "double_crossover_ratio_per_base = 0,1\n"
+    "crossover_range_generator = 0,1\n"
+    "coupling_rates_per_generation = 0,1\n"
+    "selection_rates_per_generation = 0\n");
+
+  std::ifstream infile("loop.cfg");
+  EXPECT_EQ(infile.is_open(), true);
+  bp.load(infile);
+  infile.close();
+  std::stringstream ss3;
+  bp.dump(ss3);
+  EXPECT_STREQ(ss3.str().c_str(),
+    "mutation_ratio_per_base = 0.125,0.1\n"
+    "deletion_ratio_per_base = 0.0625,0.1\n"
+    "deletion_range_generator = 6,2\n"
+    "duplication_ratio_per_base = 0.0625,0.1\n"
+    "duplication_range_generator = 4,2\n"
+    "duplication_repeatcount_generator = 2,0.5\n"
+    "inversion_ratio_per_base = 0.03125,0.1\n"
+    "inversion_range_generator = 10,2\n"
+    "single_crossover_ratio_per_base = 0.03125,0.1\n"
+    "double_crossover_ratio_per_base = 0.015625,0.1\n"
+    "crossover_range_generator = 4,2\n"
+    "coupling_rates_per_generation = 0.3,0.1\n"
+    "selection_rates_per_generation = 1\n");
 }
 
 TEST(chromosome, mutate_bitflip) {
@@ -361,11 +403,11 @@ TEST(pool, coupling) {
   bp.init_with_usual_set(42);
 
   // Ensure each generation has 2^(N+1)-2 cells
-  gp::rng_base<double> coupling_ratio_dist(.5);
+  gp::rng_base coupling_ratio_dist(.5);
   bp.coupling_rates_per_generation = &coupling_ratio_dist;
 
   // Ensure natural selection does not happen
-  gp::rng_base<double> always_negative(-0.1);
+  gp::rng_base always_negative(-0.1);
   bp.natural_selection_dice = &always_negative;
 
   gp::pool pool1(2, {chromo_size, chromo_size}, bp);

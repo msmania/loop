@@ -74,6 +74,7 @@ namespace gplog {
 class logger {
 private:
   std::list<gplog::record*> records;
+  std::function<void(gplog::record*)> callback;
 
 public:
   log_level recording_level;

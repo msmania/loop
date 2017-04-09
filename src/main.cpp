@@ -84,10 +84,8 @@ private:
                   << std::endl;
         return;
       }
-      const int ultimate_seed = 42;
       const int chromo_size = 16;
       pool = new gp::pool(2, {chromo_size, chromo_size}, bp);
-      bp.init_with_usual_set(ultimate_seed);
     }
     else if (!pool) {
       std::cout << "No active session." << std::endl;
@@ -142,11 +140,8 @@ private:
       const char config_file[] = "loop.cfg";
       std::ifstream infile(config_file);
       if (infile.is_open()) {
-        if (bp.load(infile))
-          std::cout << "Done." << std::endl;
-        else
-          std::cout << "Failed to load '" << config_file << '\''
-                    << std::endl;
+        bp.load(infile);
+        std::cout << "Done." << std::endl;
       }
       else
         std::cout << "Failed to open '" << config_file << '\''

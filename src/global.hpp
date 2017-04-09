@@ -22,6 +22,11 @@ T safe_pop(typename std::vector<T>::iterator &it,
   return (it < v.end()) ? *(it++) : def;
 }
 
+bool split(const std::string &line,
+           char c,
+           std::string &a,
+           std::string &b);
+
 void extract_keyvalues(std::istream &s,
   const std::function<void(const std::string &,
                            const std::string &)> &callback);

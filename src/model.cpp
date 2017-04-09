@@ -2,6 +2,7 @@
 #include <vector>
 #include <map>
 #include <cmath>
+#include <functional>
 #include <assert.h>
 #include "global.hpp"
 #include "model.hpp"
