@@ -43,6 +43,10 @@ void gp::biological_parameters::dump(std::ostream &s) const {
     ;
 }
 
+const std::list<gplog::record*> &gp::chromosome::get_history() const {
+  return mutation_records;
+}
+
 void gp::chromosome::dump(std::ostream &s) const {
   static const char htoc[] = "0123456789ABCDEF";
   for (auto &c : data) {
@@ -63,6 +67,34 @@ void gp::cell::dump(std::ostream &s) const {
   s << std::endl;
 }
 
+void gp::cell::dump_history(std::ostream &s, const char *prefix) const {
+  for (size_t i = 0; i < chromos.size(); ++i) {
+    std::string prefix_str = std::string(prefix) + std::to_string(i) + ',';
+    for (auto it : chromos[i]->get_history()) {
+      s << prefix_str;
+      it->dump(s);
+      s << std::endl;
+    }
+  }
+}
+
 const gp::cell &gp::pool::get_best() const {
   return *champion;
+}
+
+void gp::pool::dump(std::ostream &s) const {
+  for (size_t i = 0; i < cells.size(); ++i) {
+    if (cells[i]) {
+      cells[i]->dump(s);
+    }
+  }
+}
+
+void gp::pool::dump_history(std::ostream &s) const {
+  for (size_t i = 0; i < cells.size(); ++i) {
+    if (cells[i]) {
+      std::string prefix = std::to_string(cells[i]->get_id()) + ',';
+      cells[i]->dump_history(s, prefix.c_str());
+    }
+  }
 }

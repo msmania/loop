@@ -88,20 +88,22 @@ namespace gp {
   class chromosome {
   private:
     chromosome_type data;
-    logger mutation_records;
+    std::list<gplog::record*> mutation_records;
+    logger mutation_logger;
 
   public:
     chromosome(int size, base_type initial_value);
     chromosome(const chromosome &original);
+    ~chromosome();
     const chromosome_type &raw() const;
     double pos(int index) const;
     int bits() const;
     int size() const;
-    const logger &get_history() const;
+    const std::list<gplog::record*> &get_history() const;
+    void clear_history();
     void dump(std::ostream &s) const;
-    void dump_history(std::ostream &s, char delim) const;
     chromosome *clone(const biological_parameters &params) const;
-    log_level &recording_level();
+    void set_recording_level(log_level level);
     chromosome_type export_array() const;
 
     // https://en.wikipedia.org/wiki/Mutation
@@ -137,6 +139,7 @@ namespace gp {
     virtual ~cell();
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s, const char *prefix) const;
+    void clear_history();
     void set_recording_level(log_level level);
     double get_fitness() const;
     int get_id() const;
@@ -161,7 +164,7 @@ namespace gp {
     void update_champion(const cell &new_born);
 
   public:
-    logger pool_history;
+    logger pool_logger;
 
     pool(int n,
          const std::vector<int> &protobiont,
@@ -169,7 +172,8 @@ namespace gp {
     virtual ~pool();
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s) const;
-    void set_recording_level(log_level level);
+    void clear_history();
+    void set_chromosome_recording_level(log_level level);
     int get_generation() const;
     void next_generation();
 

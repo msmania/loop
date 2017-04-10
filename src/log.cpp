@@ -72,48 +72,16 @@ gplog::record *gplog::removed::clone() const {
   return new removed(*this);
 }
 
-logger::logger() : recording_level(LOG_IMPORTANT) {}
+logger::logger() : callback(nullptr), recording_level(LOG_NONE) {}
 
-logger::logger(const logger &original)
-  : recording_level(original.recording_level) {
-  for (auto it : original.records) {
-    records.push_back(it->clone());
-  }
-}
-
-logger::~logger() {
-  for (auto it : records)
-    delete it;
-}
-
-const unsigned int logger::size() const {
-  return records.size();
-}
-
-void logger::clear_records() {
-  for (auto it : records)
-    delete it;
-  records.clear();
+std::function<void(gplog::record*)> logger::set_callback(std::function<void(gplog::record*)> new_callback) {
+  callback.swap(new_callback);
+  return new_callback;
 }
 
 void logger::log(log_level level,
                  const std::function<gplog::record*()> &generator) {
-  if (level <= recording_level)
-    records.push_back(generator());
-}
-
-void logger::save(const char *filename, const char *prefix_per_line) const {
-  std::ofstream outfile(filename);
-  if (outfile.is_open()) {
-    dump(outfile, prefix_per_line);
-    outfile.close();
-  }
-}
-
-void logger::dump(std::ostream &s, const char *prefix_per_line) const {
-  for (auto it : records) {
-    s << prefix_per_line;
-    it->dump(s);
-    s << std::endl;
+  if (level <= recording_level && callback != nullptr) {
+    callback(generator());
   }
 }

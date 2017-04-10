@@ -76,6 +76,8 @@ private:
 
   gp::pool *pool;
   gp::parameterset_base bp;
+  log_level active_level;
+  log_level new_level;
 
   void run(bool start_new, int steps) {
     if (start_new) {
@@ -86,10 +88,21 @@ private:
       }
       const int chromo_size = 16;
       pool = new gp::pool(2, {chromo_size, chromo_size}, bp);
+      pool->pool_logger.recording_level = LOG_IMPORTANT;
+      pool->pool_logger.set_callback([](gplog::record *record) {
+        record->dump(std::cout);
+        std::cout << std::endl;
+      });
     }
     else if (!pool) {
       std::cout << "No active session." << std::endl;
       return;
+    }
+
+    if (active_level != new_level) {
+      active_level = new_level;
+      pool->clear_history();
+      pool->set_chromosome_recording_level(active_level);
     }
 
     signal_hook hook(SIGINT);
@@ -104,11 +117,52 @@ private:
       << pool->get_generation() << std::endl;
   }
 
+  void load_parameters() {
+    const char config_file[] = "loop.cfg";
+    std::ifstream infile(config_file);
+    if (infile.is_open()) {
+      bp.load(infile);
+      infile.close();
+      std::cout << "Loaded " << config_file << std::endl;
+    }
+    else
+      std::cout << "Failed to open '" << config_file << '\''
+                << std::endl;
+  }
+
+  void write_snapshot() {
+    const char snapshot_file[] = "snapshot";
+    const char history_file[] = "history";
+
+    std::ofstream outfile(snapshot_file);
+    if (outfile.is_open()) {
+      pool->dump(outfile);
+      outfile.close();
+      std::cout << "--> " << snapshot_file << std::endl;
+    }
+    else
+      std::cout << "Failed to open '" << snapshot_file << '\''
+                << std::endl;
+
+    outfile.open(history_file);
+    if (outfile.is_open()) {
+      pool->dump_history(outfile);
+      outfile.close();
+      std::cout << "--> " << history_file << std::endl;
+    }
+    else
+      std::cout << "Failed to open '" << snapshot_file << '\''
+                << std::endl;
+  }
+
   int dispatch_command(const char *command) {
     int quit_if_nonzero = 0;
 
     if (strcmp(command, "r") == 0) {
       run(/*start_new*/true, 1000);
+    }
+    else if (strcmp(command, "c") == 0) {
+      run(/*start_new*/false, 1000);
     }
     else if (strcmp(command, "1") == 0) {
       run(/*start_new*/false, 1);
@@ -137,15 +191,20 @@ private:
       bp.dump(std::cout);
     }
     else if (strcmp(command, "l") == 0) {
-      const char config_file[] = "loop.cfg";
-      std::ifstream infile(config_file);
-      if (infile.is_open()) {
-        bp.load(infile);
-        std::cout << "Done." << std::endl;
+      load_parameters();
+    }
+    else if (strcmp(command, "w") == 0) {
+      write_snapshot();
+    }
+    else if (strcmp(command, "v") == 0) {
+      if (new_level == LOG_NONE) {
+        new_level = LOG_NOISE;
+        std::cout << "Verbose: ON" << std::endl;
       }
-      else
-        std::cout << "Failed to open '" << config_file << '\''
-                  << std::endl;
+      else {
+        new_level = LOG_NONE;
+        std::cout << "Verbose: OFF" << std::endl;
+      }
     }
     else if (strcmp(command, "?") == 0) {
       show_commands();
@@ -172,7 +231,11 @@ private:
   }
 
 public:
-  interactive_session() : pool(nullptr) {}
+  interactive_session()
+    : pool(nullptr),
+      bp(),
+      active_level(LOG_NONE),
+      new_level(LOG_NONE) {}
   ~interactive_session() {
     if (pool) delete pool;
   }

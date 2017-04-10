@@ -9,6 +9,7 @@ enum mutation_type : int {
 };
 
 enum log_level : int {
+  LOG_NONE = -1,
   LOG_IMPORTANT = 0,
   LOG_INFO,
   LOG_DEBUG,
@@ -73,22 +74,14 @@ namespace gplog {
 
 class logger {
 private:
-  std::list<gplog::record*> records;
   std::function<void(gplog::record*)> callback;
 
 public:
   log_level recording_level;
 
   logger();
-  logger(const logger &original);
-  ~logger();
+  std::function<void(gplog::record*)> set_callback(std::function<void(gplog::record*)> new_callback);
 
   // Use lazy evaluation not to create a record when recording is not active
   void log(log_level level, const std::function<gplog::record*()> &generator);
-
-  const unsigned int size() const;
-  void start_recording(bool stop_if_false);
-  void clear_records();
-  void save(const char *filename, const char *prefix_per_line) const;
-  void dump(std::ostream &s, const char *prefix_per_line) const;
 };

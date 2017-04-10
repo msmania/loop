@@ -12,10 +12,6 @@ double gp::chromosome::pos(int index) const {
   return (.5 + index) / bits();
 }
 
-const logger &gp::chromosome::get_history() const {
-  return mutation_records;
-}
-
 TEST(parameters, inout) {
   std::stringstream ss1;
   gp::parameterset_base bp;
@@ -86,17 +82,17 @@ TEST(chromosome, mutate_bitflip) {
   const std::vector<char> zeros(N, 0);
   const std::vector<char> ones(N, 0xf);
   gp::chromosome ch(N, 0);
-  ch.recording_level() = LOG_NOISE;
+  ch.set_recording_level(LOG_NOISE);
   for (int i = 0; i < ch.bits(); ++i) {
     ch.mutate_bitflip(ch.pos(i));
   }
-  ch.recording_level() = LOG_IMPORTANT;
+  ch.set_recording_level(LOG_IMPORTANT);
   EXPECT_THAT(ch.raw(), testing::ElementsAreArray(ones));
   for (int i = 0; i < ch.bits(); ++i) {
     ch.mutate_bitflip(ch.pos(i));
   }
   EXPECT_THAT(ch.raw(), testing::ElementsAreArray(zeros));
-  ch.recording_level() = LOG_NOISE;
+  ch.set_recording_level(LOG_NOISE);
   ch.mutate_bitflip(+1.0E+100); // invalid (too big)
   ch.mutate_bitflip(-1.0E+100); // invalid (too big & negative)
   ch.mutate_bitflip(+1.0E-100); // valid
@@ -259,8 +255,8 @@ TEST(chromosome, mutate_double_crossover) {
   EXPECT_THAT(ch1.raw(), testing::ElementsAre(0, 1, 2, 4));
   EXPECT_THAT(ch2.raw(), testing::ElementsAre(12, 10, 9));
 
-  ch1.recording_level() = LOG_NOISE;
-  ch2.recording_level() = LOG_NOISE;
+  ch1.set_recording_level(LOG_NOISE);
+  ch2.set_recording_level(LOG_NOISE);
 
   ch1.mutate_double_crossover(ch1.pos(1 * gp::BASE_BITS),
                               2,
@@ -342,13 +338,6 @@ TEST(chromosome, export) {
   EXPECT_THAT(exported, testing::ElementsAre(0));
 }
 
-void gp::cell::dump_history(std::ostream &s, const char *prefix) const {
-  for (size_t i = 0; i < chromos.size(); ++i) {
-    std::string prefix_str = std::string(prefix) + std::to_string(i) + ',';
-    chromos[i]->get_history().dump(s, prefix_str.c_str());
-  }
-}
-
 TEST(cell, basic) {
   std::stringstream ss;
   gp::cell l0({3, 1, 0, -4, 4});
@@ -359,37 +348,25 @@ TEST(cell, basic) {
   gp::cell l1({chromo_size, chromo_size});
   gp::cell l2({chromo_size, chromo_size});
   l1.set_recording_level(LOG_NOISE);
-  l2.set_recording_level(LOG_NOISE);
+  l2.set_recording_level(LOG_NONE);
 
   gp::parameterset_base usual;
 
   gp::cell *child1, *child2;
   l1.spawn(l2, usual, child1, child2);
-/*
-  child1->dump(std::cout);
-  child1->dump_history(std::cout);
-  child2->dump(std::cout);
-  child2->dump_history(std::cout);
-*/
+
+  ss.str("");
+  child2->dump_history(ss, "");
+  EXPECT_EQ(ss.str().empty(), true);
+  ss.str("");
+  child1->dump(ss);
+  EXPECT_EQ(strncmp(ss.str().c_str(), "3,1,0.", 6), 0);
+  ss.str("");
+  child2->dump(ss);
+  EXPECT_EQ(strncmp(ss.str().c_str(), "4,1,0.", 6), 0);
+
   delete child1;
   delete child2;
-}
-
-void gp::pool::dump(std::ostream &s) const {
-  for (size_t i = 0; i < cells.size(); ++i) {
-    if (cells[i]) {
-      cells[i]->dump(s);
-    }
-  }
-}
-
-void gp::pool::dump_history(std::ostream &s) const {
-  for (size_t i = 0; i < cells.size(); ++i) {
-    if (cells[i]) {
-      std::string prefix = std::to_string(cells[i]->get_id()) + ',';
-      cells[i]->dump_history(s, prefix.c_str());
-    }
-  }
 }
 
 const std::vector<gp::cell*> &gp::pool::get_cells() const {
@@ -398,7 +375,7 @@ const std::vector<gp::cell*> &gp::pool::get_cells() const {
 
 TEST(pool, coupling) {
   const int chromo_size = 16;
-  const int test_generation = 1;
+  const unsigned int test_generation = 10;
   gp::parameterset_base bp;
   bp.init_with_usual_set(42);
 
@@ -411,19 +388,28 @@ TEST(pool, coupling) {
   bp.natural_selection_dice = &always_negative;
 
   gp::pool pool1(2, {chromo_size, chromo_size}, bp);
-  pool1.set_recording_level(LOG_INFO);
-  pool1.pool_history.recording_level = LOG_NOISE;
-  for (int i = 0; i < test_generation; ++i) {
+  pool1.set_chromosome_recording_level(LOG_INFO);
+
+  // set up callback
+  std::list<gplog::new_generation*> events;
+  pool1.pool_logger.recording_level = LOG_NOISE;
+  pool1.pool_logger.set_callback([&](gplog::record *record) {
+    if (dynamic_cast<gplog::new_generation*>(record))
+      events.push_back(static_cast<gplog::new_generation*>(record));
+  });
+
+  for (unsigned int i = 0; i < test_generation; ++i) {
     pool1.next_generation();
   }
+
   EXPECT_EQ(pool1.get_cells().size(), (2u << (test_generation + 1)) - 2);
-  pool1.pool_history.save("loop.log", "#");
+
+  EXPECT_EQ(events.size(), test_generation);
+  for (auto it : events)
+    delete it;
+  events.clear();
+
   std::ofstream outfile;
-  outfile.open("out");
-  if (outfile.is_open()) {
-    pool1.dump(outfile);
-    outfile.close();
-  }
   outfile.open("history");
   if (outfile.is_open()) {
     pool1.dump_history(outfile);
@@ -437,37 +423,8 @@ TEST(pool, coupling) {
   bp.natural_selection_dice = &bp.uniform_dist;
 
   gp::pool pool2(2, {chromo_size, chromo_size}, bp);
-  for (int i = 0; i < test_generation; ++i) {
+  for (unsigned int i = 0; i < test_generation; ++i) {
     pool2.next_generation();
   }
   EXPECT_EQ(pool2.get_cells().size(), 0u);
-}
-
-TEST(pool, main) {
-  const int chromo_size = 16;
-  const int test_generation = 20;
-  gp::parameterset_base bp;
-  bp.init_with_usual_set(42);
-
-  gp::pool earth(2, {chromo_size, chromo_size}, bp);
-  earth.pool_history.recording_level = LOG_INFO;
-  earth.set_recording_level(LOG_INFO);
-
-  for (int i = 0; i < test_generation; ++i) {
-    earth.next_generation();
-  }
-
-  earth.pool_history.save("loop.log", "#");
-  std::ofstream outfile;
-  outfile.open("out");
-  if (outfile.is_open()) {
-    earth.dump(outfile);
-    outfile.close();
-  }
-  outfile.open("history");
-  if (outfile.is_open()) {
-    earth.dump_history(outfile);
-    outfile.close();
-  }
-  earth.get_best().dump(std::cout);
 }
