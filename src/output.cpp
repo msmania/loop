@@ -4,6 +4,7 @@
 #include <list>
 #include <random>
 #include <functional>
+#include <cfloat>
 #include "gp.hpp"
 
 void gp::rng_base::dump(std::ostream &s) const {
@@ -97,4 +98,35 @@ void gp::pool::dump_history(std::ostream &s) const {
       cells[i]->dump_history(s, prefix.c_str());
     }
   }
+}
+
+void gp::pool::dump_stat(std::ostream &s) const {
+  std::vector<std::pair<int, int> > chromo_sizes;
+  double fitness_total, fitness_min, fitness_max, chromos_total;
+  fitness_total = fitness_max = chromos_total = 0;
+  fitness_min = DBL_MAX;
+
+  for (auto it : cells) {
+    double fitness = it->get_fitness();
+    fitness_total += fitness;
+    fitness_min = std::min(fitness_min, fitness);
+    fitness_max = std::max(fitness_max, fitness);
+    chromos_total += it->get_num_chromosomes();
+    it->collect_stat(chromo_sizes);
+  }
+
+  s << "N = " << cells.size() << std::endl
+    << "Fitness = Min:" << fitness_min
+    << " Max:" << fitness_max
+    << " Avg:" << fitness_total / cells.size() << std::endl
+    << "Avg. # of Chromos = " << std::setprecision(2)
+    << chromos_total / cells.size() << std::endl
+    << "Avg. Chromosome length =";
+  const unsigned int n = chromo_sizes.size() > 5 ? 5 : chromo_sizes.size();
+  for (unsigned int i = 0; i < n; ++i) {
+    auto &item = chromo_sizes[i];
+    s << ' ' << std::setprecision(3)
+      << static_cast<double>(item.first) / item.second;
+  }
+  s << std::endl;
 }

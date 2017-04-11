@@ -61,6 +61,7 @@ private:
       << " p    - print parameters" << std::endl
       << " l    - load parameters" << std::endl
       << " s    - print status" << std::endl
+      << " ch   - clear history" << std::endl
       << " w    - write snapshot" << std::endl
       << " v    - verbose mode" << std::endl
       << " ?    - print help" << std::endl
@@ -101,7 +102,6 @@ private:
 
     if (active_level != new_level) {
       active_level = new_level;
-      pool->clear_history();
       pool->set_chromosome_recording_level(active_level);
     }
 
@@ -181,6 +181,8 @@ private:
       if (pool) {
         std::cout << "Best Individual:" << std::endl;
         pool->get_best().dump(std::cout);
+        std::cout << "Pool:" << std::endl;
+        pool->dump_stat(std::cout);
       }
       else {
         std::cout << "No active session." << std::endl;
@@ -204,6 +206,15 @@ private:
       else {
         new_level = LOG_NONE;
         std::cout << "Verbose: OFF" << std::endl;
+      }
+    }
+    else if (strcmp(command, "ch") == 0) {
+      if (pool) {
+        pool->clear_history();
+          std::cout << "The mutation history has been cleared." << std::endl;
+      }
+      else {
+        std::cout << "No active session." << std::endl;
       }
     }
     else if (strcmp(command, "?") == 0) {

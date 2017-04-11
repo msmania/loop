@@ -143,7 +143,9 @@ namespace gp {
     void set_recording_level(log_level level);
     double get_fitness() const;
     int get_id() const;
-    int size() const;
+    int total_length() const; // used in pool::update_champion
+    void collect_stat(std::vector<std::pair<int, int> > &chromo_sizes) const;
+    int get_num_chromosomes() const;
 
     genome_type genome() const;
     void spawn(const cell &mate,
@@ -170,8 +172,10 @@ namespace gp {
          const std::vector<int> &protobiont,
          biological_parameters &bp);
     virtual ~pool();
+    void add_cell(cell *new_cell);
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s) const;
+    void dump_stat(std::ostream &s) const;
     void clear_history();
     void set_chromosome_recording_level(log_level level);
     int get_generation() const;

@@ -470,7 +470,7 @@ int gp::cell::get_id() const {
   return id;
 }
 
-int gp::cell::size() const {
+int gp::cell::total_length() const {
   int size = 0;
   for (auto &it : chromos) {
     size += it->size();
@@ -478,6 +478,18 @@ int gp::cell::size() const {
   return size;
 }
 
+int gp::cell::get_num_chromosomes() const {
+  return chromos.size();
+}
+
+void gp::cell::collect_stat(std::vector<std::pair<int, int> > &chromo_sizes) const {
+  if (chromo_sizes.size() < chromos.size())
+    chromo_sizes.resize(chromos.size());
+  for (unsigned int i = 0; i < chromos.size(); ++i) {
+    chromo_sizes[i].first += chromos[i]->size();
+    ++chromo_sizes[i].second;
+  }
+}
 double gp::cell::get_fitness() const {
   return fitness;
 }
@@ -534,6 +546,7 @@ gp::pool::pool(int n,
     champion(nullptr),
     current_generation(0),
     pool_logger() {
+  assert(n > 0);
   for (int i = 0; i < n; ++i) {
     cells[i] = new cell(protobiont);
     cells[i]->update_fitness();
@@ -583,12 +596,12 @@ void gp::pool::update_champion(const cell &new_born) {
   double fitness_increase = new_born.get_fitness() - champion->get_fitness();
   if (fitness_increase > .0
       || (fitness_increase > -bp.fitness_error_margin
-          && new_born.size() < champion->size())) {
+          && new_born.total_length() < champion->total_length())) {
     delete champion;
     champion = new cell(new_born);
     pool_logger.log(LOG_IMPORTANT, [&]() {
       return new gplog::update_champion(champion->get_id(),
-                                        champion->size(),
+                                        champion->total_length(),
                                         champion->get_fitness());
     });
   }

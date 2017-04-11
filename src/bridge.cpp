@@ -29,7 +29,7 @@ void gp::cell::update_fitness() {
   // Difference in fitness is directly related to selection pressure.
   // We want to show significant difference between an individual who
   // found food onve and one who found it twice.  Moreover, zero fitness
-  // means immediate death.  To avoid it, +1 to both the numerator.
+  // means immediate death.  To avoid it, +1 to the numerator.
   fitness = static_cast<double>(std::max(1, l.get_status().energy - initial_energy)) / num_foods;
   assert(fitness >= .0 && fitness <= 1.0);
 }

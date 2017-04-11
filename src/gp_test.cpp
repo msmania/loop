@@ -428,3 +428,18 @@ TEST(pool, coupling) {
   }
   EXPECT_EQ(pool2.get_cells().size(), 0u);
 }
+
+void gp::pool::add_cell(cell *new_cell) {
+  cells.push_back(new_cell);
+}
+
+TEST(pool, stat) {
+  gp::parameterset_base bp;
+  gp::pool pool(1, {1, 1}, bp);
+  pool.add_cell(new gp::cell({2}));
+  pool.add_cell(new gp::cell({4, 2, 4, 4, 4, 10, 10, 10}));
+
+  std::stringstream ss;
+  pool.dump_stat(ss);
+  EXPECT_NE(ss.str().find("2.33 1.5 4 4 4"), std::string::npos);
+}
