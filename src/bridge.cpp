@@ -13,11 +13,12 @@ void gp::cell::update_fitness() {
   const int field_height = 8;
   const int initial_energy = 100;
   const int actions_limit = 100;
-  const int num_foods = 3;
+  const int num_foods = 4;
   const int foods[num_foods][2] = {
     {2, 1},
     {1, 4},
     {7, 5},
+    {5, 7},
   };
   field small_world(field_width, field_height);
   for (auto it : foods)

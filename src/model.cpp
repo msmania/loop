@@ -175,11 +175,12 @@ int life::action(genome_type::iterator &chromo,
 }
 
 int life::survive(int actions_limit) {
-  auto chromo = brain.begin();
-  auto it = chromo->begin();
-  while (actions_limit > 0 && *it != ACTION_STOP) {
-    actions_limit -= action(chromo, it);
-    circular_shift(*chromo, it, 0);
+  if (brain.size() > 0) {
+    auto chromo = brain.begin();
+    for (auto it = chromo->begin(); actions_limit > 0 && *it != ACTION_STOP;) {
+      actions_limit -= action(chromo, it);
+      circular_shift(*chromo, it, 0);
+    }
   }
   return actions_limit;
 }

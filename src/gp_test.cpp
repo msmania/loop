@@ -73,7 +73,7 @@ TEST(parameters, inout) {
     "single_crossover_ratio_per_base = 0.03125,0.1\n"
     "double_crossover_ratio_per_base = 0.015625,0.1\n"
     "crossover_range_generator = 4,2\n"
-    "coupling_rates_per_generation = 0.3,0.1\n"
+    "coupling_rates_per_generation = 0.1,0.1\n"
     "selection_rates_per_generation = 1\n");
 }
 
@@ -318,6 +318,18 @@ TEST(chromosome, mutate_double_crossover) {
   EXPECT_EQ(ch2.get_history().size(), 7u);
 }
 
+TEST(chromosome, load) {
+  gp::chromosome ch(10, 10);
+  ch.set_recording_level(LOG_NOISE);
+  ch.mutate_bitflip(0);
+  EXPECT_EQ(ch.get_history().size(), 1u);
+  ch.load("cafe8");
+  EXPECT_THAT(ch.raw(), testing::ElementsAre(0xc, 0xa, 0xf, 0xe, 0x8));
+  EXPECT_EQ(ch.get_history().size(), 0u);
+  ch.load("Hello!");
+  EXPECT_THAT(ch.raw(), testing::ElementsAre(0x0, 0xe, 0x0, 0x0, 0x0, 0x0));
+}
+
 TEST(chromosome, export) {
   gp::chromosome ch(5, 1);
   ch.mutate_bitflip(ch.pos(0 * gp::BASE_BITS + 0));
@@ -367,6 +379,40 @@ TEST(cell, basic) {
 
   delete child1;
   delete child2;
+}
+
+TEST(cell, load) {
+  std::stringstream ss;
+  std::vector<int> v;
+  gp::cell l(v);
+  l.load("a,b,c,"
+         "DeadBeef|C0ffee|3.141592");
+  l.dump(ss);
+  EXPECT_NE(ss.str().find(",DEADBEEF|C0FFEE|30141592\n"), std::string::npos);
+
+  l.load("517336,25,1.000000,"
+         "7501C40A10010801018140082A05011192C10C00508008501501010208|"
+         "8000C4243B5CCC8EB3358CC534C27CE");
+  ss.str("");
+  l.dump(ss);
+  EXPECT_NE(ss.str().find(",7501C40A10010801018140082A05011192C10C00508008501501010208"
+                          "|8000C4243B5CCC8EB3358CC534C27CE\n"),
+            std::string::npos);
+
+  l.load("a,b,c,d,e,f,g");
+  ss.str("");
+  l.dump(ss);
+  EXPECT_NE(ss.str().find(",D0E0F00\n"), std::string::npos);
+
+  l.load("12345");
+  ss.str("");
+  l.dump(ss);
+  EXPECT_NE(ss.str().find(",\n"), std::string::npos);
+
+  l.load("A,B,C,||||||,123");
+  ss.str("");
+  l.dump(ss);
+  EXPECT_NE(ss.str().find(",||||||0123\n"), std::string::npos);
 }
 
 const std::vector<gp::cell*> &gp::pool::get_cells() const {

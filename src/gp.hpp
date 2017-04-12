@@ -101,6 +101,7 @@ namespace gp {
     int size() const;
     const std::list<gplog::record*> &get_history() const;
     void clear_history();
+    void load(const std::string &s);
     void dump(std::ostream &s) const;
     chromosome *clone(const biological_parameters &params) const;
     void set_recording_level(log_level level);
@@ -140,6 +141,7 @@ namespace gp {
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s, const char *prefix) const;
     void clear_history();
+    void load(std::string s);
     void set_recording_level(log_level level);
     double get_fitness() const;
     int get_id() const;

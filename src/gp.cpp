@@ -201,6 +201,19 @@ void gp::chromosome::set_recording_level(log_level level) {
   }
 }
 
+void gp::chromosome::load(const std::string &s) {
+  clear_history();
+  data.resize(0);
+  data.resize(s.size());
+
+  assert(BASE_BITS == 4);
+  for (unsigned int i = 0; i < s.size(); ++i) {
+    data[i] = (s[i] >= '0' && s[i] <= '9') ? (s[i] - '0') :
+              (s[i] >= 'a' && s[i] <= 'f') ? (s[i] - 'a' + 10) :
+              (s[i] >= 'A' && s[i] <= 'F') ? (s[i] - 'A' + 10) : 0;
+  }
+}
+
 void gp::chromosome::clear_history() {
   for (auto it : mutation_records)
     delete it;
@@ -453,6 +466,56 @@ gp::cell *gp::cell::clone(const biological_parameters &params) const {
     }
   }
   return cloned;
+}
+
+// <id>,<generation>,<fitness>,<chromosome1>|<chromosome2>|...
+void gp::cell::load(std::string s) {
+  for (auto p : chromos)
+    delete p;
+  chromos.resize(0);
+  clear_history();
+
+  enum token_type : int {
+    token_id = 0,
+    token_generation,
+    token_fitness,
+    token_chromosomes,
+  };
+
+  size_t begin, end;
+  int i;
+  for (i = 0, begin = 0;
+       begin < s.size()
+       && i < token_type::token_chromosomes
+       && end != std::string::npos; ++i) {
+    end = s.find(',', begin);
+    switch (i) {
+    case token_type::token_id:
+    case token_type::token_fitness:
+      // Ignore data in the string as we assign a new value later
+      break;
+    case token_type::token_generation:
+      try {
+        generation = std::stod(s.substr(begin, end - begin));
+      }
+      catch (std::exception) {
+        generation = 0;
+      }
+      break;
+    }
+    begin = end + 1;
+  }
+
+  while (begin < s.size() && end != std::string::npos) {
+    end = s.find('|', begin);
+    auto p = new chromosome(0, 0);
+    p->load(s.substr(begin, end - begin));
+    chromos.push_back(p);
+    begin = end + 1;
+  }
+
+  id = ++id_generator;
+  update_fitness();
 }
 
 void gp::cell::clear_history() {
