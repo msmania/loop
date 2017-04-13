@@ -318,6 +318,10 @@ TEST(chromosome, mutate_double_crossover) {
   EXPECT_EQ(ch2.get_history().size(), 7u);
 }
 
+void gp::chromosome::load(const std::string &s) {
+  load(s.begin(), s.size());
+}
+
 TEST(chromosome, load) {
   gp::chromosome ch(10, 10);
   ch.set_recording_level(LOG_NOISE);
@@ -352,13 +356,14 @@ TEST(chromosome, export) {
 
 TEST(cell, basic) {
   std::stringstream ss;
-  gp::cell l0({3, 1, 0, -4, 4});
+  gp::cell::reset_counter();
+  gp::cell l0(std::vector<int>({3, 1, 0, -4, 4}));
   l0.dump(ss);
   EXPECT_STREQ(ss.str().c_str(), "0,0,0.000000,000|0|||0000\n");
 
   const int chromo_size = 16;
-  gp::cell l1({chromo_size, chromo_size});
-  gp::cell l2({chromo_size, chromo_size});
+  gp::cell l1(std::vector<int>({chromo_size, chromo_size}));
+  gp::cell l2(std::vector<int>({chromo_size, chromo_size}));
   l1.set_recording_level(LOG_NOISE);
   l2.set_recording_level(LOG_NONE);
 
@@ -381,38 +386,51 @@ TEST(cell, basic) {
   delete child2;
 }
 
+void gp::cell::reset_counter() {
+  id_generator = -1;
+}
+
+#define ANYFITNESS "[01]\\.[0-9]+"
+
 TEST(cell, load) {
   std::stringstream ss;
   std::vector<int> v;
   gp::cell l(v);
+  gp::cell::reset_counter();
   l.load("a,b,c,"
          "DeadBeef|C0ffee|3.141592");
   l.dump(ss);
-  EXPECT_NE(ss.str().find(",DEADBEEF|C0FFEE|30141592\n"), std::string::npos);
+  EXPECT_THAT(ss.str(),
+              testing::MatchesRegex("^0,0,"
+                                    ANYFITNESS
+                                    ",DEADBEEF\\|C0FFEE\\|30141592\n"));
 
   l.load("517336,25,1.000000,"
          "7501C40A10010801018140082A05011192C10C00508008501501010208|"
          "8000C4243B5CCC8EB3358CC534C27CE");
   ss.str("");
   l.dump(ss);
-  EXPECT_NE(ss.str().find(",7501C40A10010801018140082A05011192C10C00508008501501010208"
-                          "|8000C4243B5CCC8EB3358CC534C27CE\n"),
-            std::string::npos);
+  EXPECT_THAT(ss.str(),
+              testing::MatchesRegex("^1,25,"
+                                    ANYFITNESS
+                                    ",7501C40A10010801018140082A05011192C10C00508008501501010208\\|"
+                                    "8000C4243B5CCC8EB3358CC534C27CE\n"));
 
   l.load("a,b,c,d,e,f,g");
   ss.str("");
   l.dump(ss);
   EXPECT_NE(ss.str().find(",D0E0F00\n"), std::string::npos);
+  EXPECT_THAT(ss.str(), testing::MatchesRegex("^2,0," ANYFITNESS ",D0E0F00\n"));
 
   l.load("12345");
   ss.str("");
   l.dump(ss);
-  EXPECT_NE(ss.str().find(",\n"), std::string::npos);
+  EXPECT_THAT(ss.str(), testing::MatchesRegex("^3,0," ANYFITNESS ",\n"));
 
   l.load("A,B,C,||||||,123");
   ss.str("");
   l.dump(ss);
-  EXPECT_NE(ss.str().find(",||||||0123\n"), std::string::npos);
+  EXPECT_THAT(ss.str(), testing::MatchesRegex("^4,0," ANYFITNESS ",\\|\\|\\|\\|\\|\\|0123\n"));
 }
 
 const std::vector<gp::cell*> &gp::pool::get_cells() const {
@@ -420,6 +438,8 @@ const std::vector<gp::cell*> &gp::pool::get_cells() const {
 }
 
 TEST(pool, coupling) {
+  const char TEST_FILE_POOL[] = "TEST_pool_coupling";
+  const char TEST_FILE_HISTORY[] = "TEST_pool_coupling_history";
   const int chromo_size = 16;
   const unsigned int test_generation = 10;
   gp::parameterset_base bp;
@@ -455,12 +475,15 @@ TEST(pool, coupling) {
     delete it;
   events.clear();
 
-  std::ofstream outfile;
-  outfile.open("history");
-  if (outfile.is_open()) {
-    pool1.dump_history(outfile);
-    outfile.close();
-  }
+  std::ofstream outfile(TEST_FILE_HISTORY);
+  EXPECT_TRUE(outfile.is_open());
+  pool1.dump_history(outfile);
+  outfile.close();
+
+  outfile.open(TEST_FILE_POOL);
+  EXPECT_TRUE(outfile.is_open());
+  pool1.dump(outfile);
+  outfile.close();
 
   // Ensure nothing is selected
   bp.selection_rates_per_generation = .0;
@@ -473,17 +496,42 @@ TEST(pool, coupling) {
     pool2.next_generation();
   }
   EXPECT_EQ(pool2.get_cells().size(), 0u);
+
+  std::ifstream infile(TEST_FILE_POOL);
+  EXPECT_TRUE(infile.is_open());
+  pool2.load(infile);
+  infile.close();
+  EXPECT_EQ(pool2.get_cells().size(), (2u << (test_generation + 1)) - 2);
+
+  EXPECT_EQ(remove(TEST_FILE_POOL), 0);
+  EXPECT_EQ(remove(TEST_FILE_HISTORY), 0);
 }
 
 void gp::pool::add_cell(cell *new_cell) {
   cells.push_back(new_cell);
 }
 
+TEST(pool, load) {
+  std::stringstream ss1, ss2;
+  gp::parameterset_base bp;
+  gp::pool pool(0, {}, bp);
+  ss1.str("517331,22,0.250000,beef|c0ffee\n"
+          "517333,26,1.000000,bad|data\n"
+          "517336,generation,1.000000,888|ABC");
+  gp::cell::reset_counter();
+  pool.load(ss1);
+  pool.dump(ss2);
+  EXPECT_THAT(ss2.str().c_str(),
+              testing::MatchesRegex("0,22," ANYFITNESS ",BEEF\\|C0FFEE\n"
+                                    "1,26," ANYFITNESS ",BAD\\|DA0A\n"
+                                    "2,0," ANYFITNESS ",888\\|ABC\n"));
+}
+
 TEST(pool, stat) {
   gp::parameterset_base bp;
   gp::pool pool(1, {1, 1}, bp);
-  pool.add_cell(new gp::cell({2}));
-  pool.add_cell(new gp::cell({4, 2, 4, 4, 4, 10, 10, 10}));
+  pool.add_cell(new gp::cell(std::vector<int>({2})));
+  pool.add_cell(new gp::cell(std::vector<int>({4, 2, 4, 4, 4, 10, 10, 10})));
 
   std::stringstream ss;
   pool.dump_stat(ss);

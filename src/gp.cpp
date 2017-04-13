@@ -86,9 +86,11 @@ void gp::parameterset_base::load(std::istream &s) {
       rng_norm parameterset_base::*field_rng;
       double parameterset_base::*field_double;
 
-      // G++ cannot handle initializers of union in map, throwing
-      // internal compiler error in reshape_init_class.  To workaround
-      // that, define the following ctors
+      // G++ does not handle C99's designated initializer in a nested
+      // structure, throwing internal compiler error in reshape_init_class.
+      // To workaround that, define the ctors to initialize the inner union.
+      // http://stackoverflow.com/questions/21579206/is-this-a-gcc-bug-initializing-structs-with-unions
+      // https://gcc.gnu.org/bugzilla/show_bug.cgi?id=59832
       general_field() {}
       general_field(rng_norm parameterset_base::*f) : field_rng(f) {}
       general_field(double parameterset_base::*f) : field_double(f) {}
@@ -201,16 +203,16 @@ void gp::chromosome::set_recording_level(log_level level) {
   }
 }
 
-void gp::chromosome::load(const std::string &s) {
+void gp::chromosome::load(std::string::const_iterator s, int length) {
   clear_history();
   data.resize(0);
-  data.resize(s.size());
+  data.resize(length);
 
   assert(BASE_BITS == 4);
-  for (unsigned int i = 0; i < s.size(); ++i) {
-    data[i] = (s[i] >= '0' && s[i] <= '9') ? (s[i] - '0') :
-              (s[i] >= 'a' && s[i] <= 'f') ? (s[i] - 'a' + 10) :
-              (s[i] >= 'A' && s[i] <= 'F') ? (s[i] - 'A' + 10) : 0;
+  for (int i = 0; i < length; ++i, ++s) {
+    data[i] = (*s >= '0' && *s <= '9') ? (*s - '0') :
+              (*s >= 'a' && *s <= 'f') ? (*s - 'a' + 10) :
+              (*s >= 'A' && *s <= 'F') ? (*s - 'A' + 10) : 0;
   }
 }
 
@@ -428,6 +430,14 @@ gp::cell::cell()
     chromos(),
     fitness(.0) {}
 
+gp::cell::cell(std::string s)
+  : id(0),
+    generation(0),
+    chromos(),
+    fitness(.0) {
+  load(s);
+}
+
 gp::cell::cell(const cell &original)
   : id(original.id),
     generation(original.generation),
@@ -508,8 +518,9 @@ void gp::cell::load(std::string s) {
 
   while (begin < s.size() && end != std::string::npos) {
     end = s.find('|', begin);
+    if (end == std::string::npos) end = s.size();
     auto p = new chromosome(0, 0);
-    p->load(s.substr(begin, end - begin));
+    p->load(s.begin() + begin, end - begin);
     chromos.push_back(p);
     begin = end + 1;
   }
@@ -609,23 +620,41 @@ gp::pool::pool(int n,
     champion(nullptr),
     current_generation(0),
     pool_logger() {
-  assert(n > 0);
   for (int i = 0; i < n; ++i) {
     cells[i] = new cell(protobiont);
     cells[i]->update_fitness();
   }
-  champion = new cell(*cells[0]);
+  if (n > 0)
+    champion = new cell(*cells[0]);
 }
 
 gp::pool::~pool() {
-  for (auto &p : cells) {
-    if (p) {
+  for (auto p : cells) {
+    if (p)
       delete p;
-      p = nullptr;
-    }
   }
+  if (champion)
+    delete champion;
+}
+
+void gp::pool::load(std::istream &s) {
+  clear_history();
+  for (auto p : cells) {
+    if (p)
+      delete p;
+  }
+  cells.resize(0);
   delete champion;
   champion = nullptr;
+  current_generation = 0;
+
+  for (std::string line; std::getline(s, line); ) {
+    cell *p = new cell(line);
+    if (p) {
+      cells.push_back(p);
+      update_champion(*p);
+    }
+  }
 }
 
 void gp::pool::clear_history() {
@@ -655,13 +684,21 @@ void gp::pool::natural_selection() {
 }
 
 void gp::pool::update_champion(const cell &new_born) {
-  // assuming champion is always not nullptr
-  double fitness_increase = new_born.get_fitness() - champion->get_fitness();
-  if (fitness_increase > .0
-      || (fitness_increase > -bp.fitness_error_margin
-          && new_born.total_length() < champion->total_length())) {
-    delete champion;
-    champion = new cell(new_born);
+  cell *new_champion = nullptr;
+  if (!champion)
+    new_champion = new cell(new_born);
+  else {
+    double fitness_increase = new_born.get_fitness() - champion->get_fitness();
+    if (fitness_increase > .0
+        || (fitness_increase > -bp.fitness_error_margin
+            && new_born.total_length() < champion->total_length())) {
+      delete champion;
+      new_champion = new cell(new_born);
+    }
+  }
+
+  if (new_champion) {
+    champion = new_champion;
     pool_logger.log(LOG_IMPORTANT, [&]() {
       return new gplog::update_champion(champion->get_id(),
                                         champion->total_length(),

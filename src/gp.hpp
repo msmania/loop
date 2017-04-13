@@ -102,6 +102,7 @@ namespace gp {
     const std::list<gplog::record*> &get_history() const;
     void clear_history();
     void load(const std::string &s);
+    void load(std::string::const_iterator s, int length);
     void dump(std::ostream &s) const;
     chromosome *clone(const biological_parameters &params) const;
     void set_recording_level(log_level level);
@@ -135,6 +136,9 @@ namespace gp {
     cell *clone(const biological_parameters &params) const;
 
   public:
+    static void reset_counter();
+
+    cell(std::string s);
     cell(std::vector<int> chromo_struct);
     cell(const cell &original);
     virtual ~cell();
@@ -174,6 +178,7 @@ namespace gp {
          const std::vector<int> &protobiont,
          biological_parameters &bp);
     virtual ~pool();
+    void load(std::istream &s);
     void add_cell(cell *new_cell);
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s) const;

@@ -50,24 +50,25 @@ bool signal_hook::signal_received[];
 class interactive_session {
 private:
   static void show_commands() {
-    std::cout << std::endl
+    std::cout
       << "Session:" << std::endl
-      << " r    - run a new session" << std::endl
+      << " 0    - create a new session from scratch" << std::endl
+      << " l    - create a new session from file" << std::endl
       << " 1    - take one more generation forward" << std::endl
       << " c    - continue the current session" << std::endl
-      << " q    - terminate the session" << std::endl
+      << " q    - terminate the current session" << std::endl
       << std::endl
       << "Status:" << std::endl
       << " p    - print parameters" << std::endl
-      << " l    - load parameters" << std::endl
+      << " lp   - load parameters" << std::endl
       << " s    - print status" << std::endl
       << " ch   - clear history" << std::endl
       << " w    - write snapshot" << std::endl
       << " v    - verbose mode" << std::endl
-      << " ?    - print help" << std::endl
       << std::endl
       << "Misc:" << std::endl
       << " ^D   - exit from program" << std::endl
+      << " ?    - print help" << std::endl
       << std::endl
       << "Notes:" << std::endl
       << " You can come back to this prompt by pressing ^C while processing."
@@ -80,26 +81,40 @@ private:
   log_level active_level;
   log_level new_level;
 
-  void run(bool start_new, int steps) {
-    if (start_new) {
-      if (pool) {
-        std::cout << "Quit the active session to start a new one."
-                  << std::endl;
-        return;
-      }
-      const int chromo_size = 16;
-      pool = new gp::pool(2, {chromo_size, chromo_size}, bp);
-      pool->pool_logger.recording_level = LOG_IMPORTANT;
-      pool->pool_logger.set_callback([](gplog::record *record) {
-        record->dump(std::cout);
-        std::cout << std::endl;
-      });
-    }
-    else if (!pool) {
-      std::cout << "No active session." << std::endl;
+  void create_session(const char *filename) {
+    if (pool) {
+      std::cout << "Quit the active session before starting a new one."
+                << std::endl;
       return;
     }
+    const int initial_cells = 2;
+    const int chromo_size = 16;
 
+    if (!filename) {
+      pool = new gp::pool(initial_cells, {chromo_size, chromo_size}, bp);
+      std::cout << "Created a new session" << std::endl;
+    }
+    else {
+      std::ifstream infile(filename);
+      if (infile.is_open()) {
+        pool = new gp::pool(0, {}, bp);
+        pool->load(infile);
+        infile.close();
+        std::cout << "Loaded `" << filename << '`' << std::endl;
+      }
+      else {
+        std::cout << "Failed to open `" << filename << '`' << std::endl;
+      }
+    }
+
+    pool->pool_logger.recording_level = LOG_IMPORTANT;
+    pool->pool_logger.set_callback([](gplog::record *record) {
+      record->dump(std::cout);
+      std::cout << std::endl;
+    });
+  }
+
+  void run(int steps) {
     if (active_level != new_level) {
       active_level = new_level;
       pool->set_chromosome_recording_level(active_level);
@@ -126,8 +141,7 @@ private:
       std::cout << "Loaded " << config_file << std::endl;
     }
     else
-      std::cout << "Failed to open '" << config_file << '\''
-                << std::endl;
+      std::cout << "Failed to open `" << config_file << '`' << std::endl;
   }
 
   void write_snapshot() {
@@ -141,8 +155,7 @@ private:
       std::cout << "--> " << snapshot_file << std::endl;
     }
     else
-      std::cout << "Failed to open '" << snapshot_file << '\''
-                << std::endl;
+      std::cout << "Failed to open `" << snapshot_file << '`' << std::endl;
 
     outfile.open(history_file);
     if (outfile.is_open()) {
@@ -151,21 +164,23 @@ private:
       std::cout << "--> " << history_file << std::endl;
     }
     else
-      std::cout << "Failed to open '" << snapshot_file << '\''
-                << std::endl;
+      std::cout << "Failed to open `" << snapshot_file << '`' << std::endl;
   }
 
   int dispatch_command(const char *command) {
     int quit_if_nonzero = 0;
 
-    if (strcmp(command, "r") == 0) {
-      run(/*start_new*/true, 1000);
+    if (strcmp(command, "0") == 0) {
+      create_session(nullptr);
+    }
+    else if (strcmp(command, "l") == 0) {
+      create_session("snapshot");
     }
     else if (strcmp(command, "c") == 0) {
-      run(/*start_new*/false, 1000);
+      run(1000);
     }
     else if (strcmp(command, "1") == 0) {
-      run(/*start_new*/false, 1);
+      run(1);
     }
     else if (strcmp(command, "q") == 0) {
       if (pool) {
@@ -192,7 +207,7 @@ private:
       std::cout << "Biological Parameters:" << std::endl;
       bp.dump(std::cout);
     }
-    else if (strcmp(command, "l") == 0) {
+    else if (strcmp(command, "lp") == 0) {
       load_parameters();
     }
     else if (strcmp(command, "w") == 0) {
@@ -221,7 +236,7 @@ private:
       show_commands();
     }
     else {
-      std::cout << '\'' << command << "' is unknown." << std::endl;
+      std::cout << '`' << command << "` is unknown." << std::endl;
       show_commands();
     }
 
