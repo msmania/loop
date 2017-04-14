@@ -80,6 +80,7 @@ private:
   gp::parameterset_base bp;
   log_level active_level;
   log_level new_level;
+  int processed_generation;
 
   void create_session(const char *filename) {
     if (pool) {
@@ -112,6 +113,7 @@ private:
       record->dump(std::cout);
       std::cout << std::endl;
     });
+    processed_generation = 0;
   }
 
   void run(int steps) {
@@ -120,16 +122,19 @@ private:
       pool->set_chromosome_recording_level(active_level);
     }
 
+    bool updated;
     signal_hook hook(SIGINT);
     for (int i = 0; i < steps; ++i) {
-      pool->next_generation();
+      ++processed_generation;
+      pool->next_generation(updated);
+      if (updated)
+        break;
       if (signal_hook::is_received(SIGINT)) {
         signal_hook::reset_flag(SIGINT);
         break;
       }
     }
-    std::cout << "Current generation: "
-      << pool->get_generation() << std::endl;
+    std::cout << "Current generation: " << processed_generation << std::endl;
   }
 
   void load_parameters() {
@@ -195,7 +200,7 @@ private:
     else if (strcmp(command, "s") == 0) {
       if (pool) {
         std::cout << "Best Individual:" << std::endl;
-        pool->get_best().dump(std::cout);
+        pool->get_champion().dump(std::cout);
         std::cout << "Pool:" << std::endl;
         pool->dump_stat(std::cout);
       }
@@ -261,7 +266,8 @@ public:
     : pool(nullptr),
       bp(),
       active_level(LOG_NONE),
-      new_level(LOG_NONE) {}
+      new_level(LOG_NONE),
+      processed_generation(0) {}
   ~interactive_session() {
     if (pool) delete pool;
   }

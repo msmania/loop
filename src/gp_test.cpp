@@ -29,13 +29,14 @@ TEST(parameters, inout) {
     "double_crossover_ratio_per_base = 0,1\n"
     "crossover_range_generator = 0,1\n"
     "coupling_rates_per_generation = 0,1\n"
-    "selection_rates_per_generation = 0\n");
+    "selection_rates_per_generation = 0\n"
+    "fitness_error_margin = 0\n");
 
   ss1.str("unsupported = 0\n"
-         "mutation_ratio_per_base = 10\n"
-         "deletion_ratio_per_base = 0,-10\n"
-         "deletion_range_generator = 1.0e-5, 2\n"
-         "duplication_ratio_per_base = 1,3");
+          "mutation_ratio_per_base = 10\n"
+          "deletion_ratio_per_base = 0,-10\n"
+          "deletion_range_generator = 1.0e-5, 2\n"
+          "duplication_ratio_per_base = 1,3");
   bp.load(ss1);
   std::stringstream ss2;
   ss2.str("");
@@ -53,7 +54,8 @@ TEST(parameters, inout) {
     "double_crossover_ratio_per_base = 0,1\n"
     "crossover_range_generator = 0,1\n"
     "coupling_rates_per_generation = 0,1\n"
-    "selection_rates_per_generation = 0\n");
+    "selection_rates_per_generation = 0\n"
+    "fitness_error_margin = 0\n");
 
   std::ifstream infile("loop.cfg");
   EXPECT_EQ(infile.is_open(), true);
@@ -74,7 +76,8 @@ TEST(parameters, inout) {
     "double_crossover_ratio_per_base = 0.015625,0.1\n"
     "crossover_range_generator = 4,2\n"
     "coupling_rates_per_generation = 0.1,0.1\n"
-    "selection_rates_per_generation = 1\n");
+    "selection_rates_per_generation = 1\n"
+    "fitness_error_margin = 1e-06\n");
 }
 
 TEST(chromosome, mutate_bitflip) {
@@ -464,8 +467,9 @@ TEST(pool, coupling) {
       events.push_back(static_cast<gplog::new_generation*>(record));
   });
 
+  bool updated;
   for (unsigned int i = 0; i < test_generation; ++i) {
-    pool1.next_generation();
+    pool1.next_generation(updated);
   }
 
   EXPECT_EQ(pool1.get_cells().size(), (2u << (test_generation + 1)) - 2);
@@ -493,7 +497,7 @@ TEST(pool, coupling) {
 
   gp::pool pool2(2, {chromo_size, chromo_size}, bp);
   for (unsigned int i = 0; i < test_generation; ++i) {
-    pool2.next_generation();
+    pool2.next_generation(updated);
   }
   EXPECT_EQ(pool2.get_cells().size(), 0u);
 

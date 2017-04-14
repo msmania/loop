@@ -41,6 +41,7 @@ void gp::biological_parameters::dump(std::ostream &s) const {
     << "crossover_range_generator = " << *crossover_range_generator << std::endl
     << "coupling_rates_per_generation = " << *coupling_rates_per_generation << std::endl
     << "selection_rates_per_generation = " << selection_rates_per_generation << std::endl
+    << "fitness_error_margin = " << fitness_error_margin << std::endl
     ;
 }
 
@@ -79,7 +80,7 @@ void gp::cell::dump_history(std::ostream &s, const char *prefix) const {
   }
 }
 
-const gp::cell &gp::pool::get_best() const {
+const gp::cell &gp::pool::get_champion() const {
   return *champion;
 }
 

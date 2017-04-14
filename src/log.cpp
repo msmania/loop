@@ -7,10 +7,10 @@
 
 gplog::record::~record() {}
 
-gplog::new_generation::new_generation(int idx, int n) : idx(idx), n(n) {}
+gplog::new_generation::new_generation(int n) : n(n) {}
 
 void gplog::new_generation::dump(std::ostream &s) const {
-  s << "generation#" << idx << " (N=" << n << ")";
+  s << "new generation: N=" << n;
 }
 
 gplog::record *gplog::new_generation::clone() const {

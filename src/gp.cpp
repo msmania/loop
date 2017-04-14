@@ -101,6 +101,7 @@ void gp::parameterset_base::load(std::istream &s) {
   static std::map<std::string, parameter_value> defined_parameters = {
     {"seed", {parameter_value::INT}},
     {"selection_rates_per_generation", {parameter_value::DOUBLE, {&parameterset_base::selection_rates_per_generation}}},
+    {"fitness_error_margin", {parameter_value::DOUBLE, {&parameterset_base::fitness_error_margin}}},
     {"coupling_rates_per_generation", {parameter_value::RNG, {&parameterset_base::coupling_ratio_dist}}},
     {"mutation_ratio_per_base", {parameter_value::RNG, {&parameterset_base::bitswap_ratio_dist}}},
     {"deletion_ratio_per_base", {parameter_value::RNG, {&parameterset_base::deletion_ratio_dist}}},
@@ -618,7 +619,6 @@ gp::pool::pool(int n,
   : cells(n, nullptr),
     bp(bp),
     champion(nullptr),
-    current_generation(0),
     pool_logger() {
   for (int i = 0; i < n; ++i) {
     cells[i] = new cell(protobiont);
@@ -646,7 +646,6 @@ void gp::pool::load(std::istream &s) {
   cells.resize(0);
   delete champion;
   champion = nullptr;
-  current_generation = 0;
 
   for (std::string line; std::getline(s, line); ) {
     cell *p = new cell(line);
@@ -683,7 +682,7 @@ void gp::pool::natural_selection() {
   }
 }
 
-void gp::pool::update_champion(const cell &new_born) {
+bool gp::pool::update_champion(const cell &new_born) {
   cell *new_champion = nullptr;
   if (!champion)
     new_champion = new cell(new_born);
@@ -705,18 +704,19 @@ void gp::pool::update_champion(const cell &new_born) {
                                         champion->get_fitness());
     });
   }
+  return (new_champion != nullptr);
 }
 
-int gp::pool::get_generation() const {
-  return current_generation;
-}
-
-void gp::pool::next_generation() {
+void gp::pool::next_generation(bool &champion_updated) {
+  champion_updated = false;
+  bool updated = false;
   int num_cells = cells.size();
+
   // Make sure at least one pair is coupled to proceed.
   // Simply +1 instead of using std::max for better performance
   int couples =
     1 + static_cast<int>(bp.coupling_rates_per_generation->next() * num_cells);
+
   for (int i = 0; i < couples; ++i) {
     int idx1, idx2;
     combination2(num_cells, bp.ratio_generator->next(), idx1, idx2);
@@ -733,16 +733,16 @@ void gp::pool::next_generation() {
 
     child1->update_fitness();
     cells.push_back(child1);
-    update_champion(*child1);
+    updated |= update_champion(*child1);
 
     child2->update_fitness();
     cells.push_back(child2);
-    update_champion(*child2);
+    updated |= update_champion(*child2);
   }
   natural_selection();
-  ++current_generation;
   num_cells = cells.size();
+  champion_updated = updated;
   pool_logger.log(LOG_IMPORTANT, [&]() {
-    return new gplog::new_generation(current_generation, num_cells);
+    return new gplog::new_generation(num_cells);
   });
 }

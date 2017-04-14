@@ -24,9 +24,8 @@ namespace gplog {
   };
 
   struct new_generation : record {
-    int idx;
     int n;
-    new_generation(int idx, int n);
+    new_generation(int n);
     void dump(std::ostream &s) const;
     record *clone() const;
   };

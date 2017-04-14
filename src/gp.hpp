@@ -166,10 +166,9 @@ namespace gp {
     std::vector<cell*> cells;
     biological_parameters &bp;
     cell *champion;
-    int current_generation;
 
     void natural_selection();
-    void update_champion(const cell &new_born);
+    bool update_champion(const cell &new_born);
 
   public:
     logger pool_logger;
@@ -185,10 +184,9 @@ namespace gp {
     void dump_stat(std::ostream &s) const;
     void clear_history();
     void set_chromosome_recording_level(log_level level);
-    int get_generation() const;
-    void next_generation();
+    void next_generation(bool &champion_updated);
 
     const std::vector<cell*> &get_cells() const;
-    const cell &get_best() const;
+    const cell &get_champion() const;
   };
 }
