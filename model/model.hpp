@@ -1,4 +1,4 @@
-#include "bridge.hpp"
+#include "../shared/bridge.hpp"
 
 enum neuron_type : base_type {
   ACTION_MOVE = 0x01,

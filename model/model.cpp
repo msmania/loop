@@ -1,10 +1,9 @@
-#include <iostream>
 #include <vector>
 #include <map>
 #include <cmath>
 #include <functional>
 #include <assert.h>
-#include "global.hpp"
+#include "../shared/global.hpp"
 #include "model.hpp"
 
 ground_2d::ground_2d(int width, int height)

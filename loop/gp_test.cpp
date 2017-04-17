@@ -440,6 +440,8 @@ const std::vector<gp::cell*> &gp::pool::get_cells() const {
   return cells;
 }
 
+static const char DEFAULT_PLUGIN[] = "libgpmodel.so";
+
 TEST(pool, coupling) {
   const char TEST_FILE_POOL[] = "TEST_pool_coupling";
   const char TEST_FILE_HISTORY[] = "TEST_pool_coupling_history";
@@ -456,7 +458,7 @@ TEST(pool, coupling) {
   gp::rng_base always_negative(-0.1);
   bp.natural_selection_dice = &always_negative;
 
-  gp::pool pool1(2, {chromo_size, chromo_size}, bp);
+  gp::pool pool1(2, {chromo_size, chromo_size}, bp, DEFAULT_PLUGIN);
   pool1.set_chromosome_recording_level(LOG_INFO);
 
   // set up callback
@@ -495,7 +497,7 @@ TEST(pool, coupling) {
   // Revert the dice to the default
   bp.natural_selection_dice = &bp.uniform_dist;
 
-  gp::pool pool2(2, {chromo_size, chromo_size}, bp);
+  gp::pool pool2(2, {chromo_size, chromo_size}, bp, DEFAULT_PLUGIN);
   for (unsigned int i = 0; i < test_generation; ++i) {
     pool2.next_generation(updated);
   }
@@ -509,6 +511,13 @@ TEST(pool, coupling) {
 
   EXPECT_EQ(remove(TEST_FILE_POOL), 0);
   EXPECT_EQ(remove(TEST_FILE_HISTORY), 0);
+
+  // Make sure no selection happens if no plugin is loaded
+  gp::pool pool3(2, {chromo_size, chromo_size}, bp, nullptr);
+  for (unsigned int i = 0; i < test_generation; ++i) {
+    pool3.next_generation(updated);
+  }
+  EXPECT_EQ(pool3.get_cells().size(), (2u << (test_generation + 1)) - 2);
 }
 
 void gp::pool::add_cell(cell *new_cell) {
@@ -518,7 +527,7 @@ void gp::pool::add_cell(cell *new_cell) {
 TEST(pool, load) {
   std::stringstream ss1, ss2;
   gp::parameterset_base bp;
-  gp::pool pool(0, {}, bp);
+  gp::pool pool(0, {}, bp, nullptr);
   ss1.str("517331,22,0.250000,beef|c0ffee\n"
           "517333,26,1.000000,bad|data\n"
           "517336,generation,1.000000,888|ABC");
@@ -533,7 +542,7 @@ TEST(pool, load) {
 
 TEST(pool, stat) {
   gp::parameterset_base bp;
-  gp::pool pool(1, {1, 1}, bp);
+  gp::pool pool(1, {1, 1}, bp, nullptr);
   pool.add_cell(new gp::cell(std::vector<int>({2})));
   pool.add_cell(new gp::cell(std::vector<int>({4, 2, 4, 4, 4, 10, 10, 10})));
 

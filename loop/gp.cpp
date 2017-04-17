@@ -4,7 +4,7 @@
 #include <map>
 #include <functional>
 #include <assert.h>
-#include "global.hpp"
+#include "../shared/global.hpp"
 #include "gp.hpp"
 
 gp::rng_base::rng_base(double def) : default_value(def) {}
@@ -230,10 +230,12 @@ chromosome_type gp::chromosome::export_array() const {
   // Need to update the below logic when BASE_BITS is changed
   assert(BASE_BITS == 4);
 
-  auto it_src = data.begin();
+  int idx = 0;
   auto it_dst = exported.begin();
-  for (; it_src < data.end(); it_src += 2)
-    *(it_dst++) = ((*it_src) << 4) | (*(it_src + 1));
+  for (; idx < static_cast<int>(data.size()) - 1; idx += 2)
+    *(it_dst++) = (data[idx] << 4) | data[idx + 1];
+  if (data.size() % 2)
+    *(it_dst) = data[idx] << 4;
 
   return exported;
 }
@@ -429,13 +431,15 @@ gp::cell::cell()
   : id(++id_generator),
     generation(0),
     chromos(),
-    fitness(.0) {}
+    fitness(.0),
+    calculate_fitness(nullptr) {}
 
-gp::cell::cell(std::string s)
+gp::cell::cell(std::string s, double (*calculate_fitness)(const genome_type&))
   : id(0),
     generation(0),
     chromos(),
-    fitness(.0) {
+    fitness(.0),
+    calculate_fitness(calculate_fitness) {
   load(s);
 }
 
@@ -443,7 +447,8 @@ gp::cell::cell(const cell &original)
   : id(original.id),
     generation(original.generation),
     chromos(original.chromos.size(), nullptr),
-    fitness(original.fitness) {
+    fitness(original.fitness),
+    calculate_fitness(original.calculate_fitness) {
   for (size_t i = 0; i < chromos.size(); ++i) {
     chromos[i] = new chromosome(*original.chromos[i]);
   }
@@ -453,7 +458,8 @@ gp::cell::cell(std::vector<int> chromo_struct)
   : id(++id_generator),
     generation(0),
     chromos(chromo_struct.size(), nullptr),
-    fitness(.0) {
+    fitness(.0),
+    calculate_fitness(nullptr) {
   for (size_t i = 0; i < chromos.size(); ++i) {
     if (chromo_struct[i] > 0) {
       chromos[i] = new chromosome(chromo_struct[i], 0);
@@ -472,6 +478,7 @@ gp::cell *gp::cell::clone(const biological_parameters &params) const {
     cloned->generation = generation + 1;
     cloned->fitness = fitness;
     cloned->chromos.resize(chromos.size());
+    cloned->calculate_fitness = calculate_fitness;
     for (size_t i = 0; i < chromos.size(); ++i) {
       cloned->chromos[i] = chromos[i]->clone(params);
     }
@@ -565,6 +572,7 @@ void gp::cell::collect_stat(std::vector<std::pair<int, int> > &chromo_sizes) con
     ++chromo_sizes[i].second;
   }
 }
+
 double gp::cell::get_fitness() const {
   return fitness;
 }
@@ -615,13 +623,18 @@ void gp::cell::spawn(const cell &mate,
 
 gp::pool::pool(int n,
                const std::vector<int> &protobiont,
-               biological_parameters &bp)
+               biological_parameters &bp,
+               const char *plugin_path)
   : cells(n, nullptr),
     bp(bp),
     champion(nullptr),
+    plugin_handle(nullptr),
+    calculate_fitness(nullptr),
     pool_logger() {
+  load_plugin(plugin_path);
   for (int i = 0; i < n; ++i) {
     cells[i] = new cell(protobiont);
+    cells[i]->calculate_fitness = calculate_fitness;
     cells[i]->update_fitness();
   }
   if (n > 0)
@@ -633,8 +646,11 @@ gp::pool::~pool() {
     if (p)
       delete p;
   }
+  cells.clear();
   if (champion)
     delete champion;
+  champion = nullptr;
+  unload_plugin();
 }
 
 void gp::pool::load(std::istream &s) {
@@ -648,7 +664,7 @@ void gp::pool::load(std::istream &s) {
   champion = nullptr;
 
   for (std::string line; std::getline(s, line); ) {
-    cell *p = new cell(line);
+    cell *p = new cell(line, calculate_fitness);
     if (p) {
       cells.push_back(p);
       update_champion(*p);
@@ -669,6 +685,8 @@ void gp::pool::set_chromosome_recording_level(log_level level) {
 
 void gp::pool::natural_selection() {
   for (auto it = cells.begin(); it < cells.end();) {
+    // If the fitness score of champion data is zero, survival_ratio will be
+    // nan, resulting in no selection irrespective of natural_selection_dice.
     double survival_ratio = ((*it)->get_fitness() / champion->get_fitness())
                             * bp.selection_rates_per_generation;
     if (survival_ratio < bp.natural_selection_dice->next()) {

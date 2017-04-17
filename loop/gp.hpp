@@ -1,4 +1,4 @@
-#include "bridge.hpp"
+#include "../shared/bridge.hpp"
 #include "log.hpp"
 
 namespace gp {
@@ -138,7 +138,9 @@ namespace gp {
   public:
     static void reset_counter();
 
-    cell(std::string s);
+    double (*calculate_fitness)(const genome_type &genome);
+
+    cell(std::string s, double (*calculate_fitness)(const genome_type&));
     cell(std::vector<int> chromo_struct);
     cell(const cell &original);
     virtual ~cell();
@@ -166,16 +168,21 @@ namespace gp {
     std::vector<cell*> cells;
     biological_parameters &bp;
     cell *champion;
+    void *plugin_handle;
+    double (*calculate_fitness)(const genome_type &genome);
 
     void natural_selection();
     bool update_champion(const cell &new_born);
+    void load_plugin(const char *path);
+    void unload_plugin();
 
   public:
     logger pool_logger;
 
     pool(int n,
          const std::vector<int> &protobiont,
-         biological_parameters &bp);
+         biological_parameters &bp,
+         const char *plugin_path);
     virtual ~pool();
     void load(std::istream &s);
     void add_cell(cell *new_cell);

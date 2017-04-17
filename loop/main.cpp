@@ -92,13 +92,16 @@ private:
     const int chromo_size = 16;
 
     if (!filename) {
-      pool = new gp::pool(initial_cells, {chromo_size, chromo_size}, bp);
+      pool = new gp::pool(initial_cells,
+                          {chromo_size, chromo_size},
+                          bp,
+                          "libgpmodel.so");
       std::cout << "Created a new session" << std::endl;
     }
     else {
       std::ifstream infile(filename);
       if (infile.is_open()) {
-        pool = new gp::pool(0, {}, bp);
+        pool = new gp::pool(0, {}, bp, "libgpmodel.so");
         pool->load(infile);
         infile.close();
         std::cout << "Loaded `" << filename << '`' << std::endl;
