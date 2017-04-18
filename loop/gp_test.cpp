@@ -4,6 +4,8 @@
 #include <fstream>
 #include "gp.hpp"
 
+static const char DEFAULT_CONFIG[] = "loop.cfg";
+
 int gp::chromosome::bits() const {
   return BASE_BITS * data.size();
 }
@@ -12,10 +14,10 @@ double gp::chromosome::pos(int index) const {
   return (.5 + index) / bits();
 }
 
-TEST(parameters, inout) {
+TEST(config, inout) {
   std::stringstream ss1;
-  gp::parameterset_base bp;
-  bp.dump(ss1);
+  gp::configuration_set config;
+  config.dump(ss1);
   EXPECT_STREQ(ss1.str().c_str(),
     "mutation_ratio_per_base = 0,1\n"
     "deletion_ratio_per_base = 0,1\n"
@@ -30,17 +32,20 @@ TEST(parameters, inout) {
     "crossover_range_generator = 0,1\n"
     "coupling_rates_per_generation = 0,1\n"
     "selection_rates_per_generation = 0\n"
-    "fitness_error_margin = 0\n");
+    "fitness_error_margin = 0\n"
+    "plugin_path = \n"
+    "plugin_entrypoint = \n"
+  );
 
   ss1.str("unsupported = 0\n"
           "mutation_ratio_per_base = 10\n"
           "deletion_ratio_per_base = 0,-10\n"
           "deletion_range_generator = 1.0e-5, 2\n"
           "duplication_ratio_per_base = 1,3");
-  bp.load(ss1);
+  config.load(ss1);
   std::stringstream ss2;
   ss2.str("");
-  bp.dump(ss2);
+  config.dump(ss2);
   EXPECT_STREQ(ss2.str().c_str(),
     "mutation_ratio_per_base = 0,1\n"
     "deletion_ratio_per_base = 0,-10\n"
@@ -55,14 +60,17 @@ TEST(parameters, inout) {
     "crossover_range_generator = 0,1\n"
     "coupling_rates_per_generation = 0,1\n"
     "selection_rates_per_generation = 0\n"
-    "fitness_error_margin = 0\n");
+    "fitness_error_margin = 0\n"
+    "plugin_path = \n"
+    "plugin_entrypoint = \n"
+  );
 
-  std::ifstream infile("loop.cfg");
+  std::ifstream infile(DEFAULT_CONFIG);
   EXPECT_EQ(infile.is_open(), true);
-  bp.load(infile);
+  config.load(infile);
   infile.close();
   std::stringstream ss3;
-  bp.dump(ss3);
+  config.dump(ss3);
   EXPECT_STREQ(ss3.str().c_str(),
     "mutation_ratio_per_base = 0.125,0.1\n"
     "deletion_ratio_per_base = 0.0625,0.1\n"
@@ -77,7 +85,10 @@ TEST(parameters, inout) {
     "crossover_range_generator = 4,2\n"
     "coupling_rates_per_generation = 0.1,0.1\n"
     "selection_rates_per_generation = 1\n"
-    "fitness_error_margin = 1e-06\n");
+    "fitness_error_margin = 1e-06\n"
+    "plugin_path = bin/libgpmodel.so\n"
+    "plugin_entrypoint = get_fitness\n"
+  );
 }
 
 TEST(chromosome, mutate_bitflip) {
@@ -370,10 +381,9 @@ TEST(cell, basic) {
   l1.set_recording_level(LOG_NOISE);
   l2.set_recording_level(LOG_NONE);
 
-  gp::parameterset_base usual;
-
+  gp::configuration_set config;
   gp::cell *child1, *child2;
-  l1.spawn(l2, usual, child1, child2);
+  l1.spawn(l2, config, child1, child2);
 
   ss.str("");
   child2->dump_history(ss, "");
@@ -433,32 +443,35 @@ TEST(cell, load) {
   l.load("A,B,C,||||||,123");
   ss.str("");
   l.dump(ss);
-  EXPECT_THAT(ss.str(), testing::MatchesRegex("^4,0," ANYFITNESS ",\\|\\|\\|\\|\\|\\|0123\n"));
+  EXPECT_THAT(ss.str(),
+              testing::MatchesRegex("^4,0," ANYFITNESS ",\\|\\|\\|\\|\\|\\|0123\n"));
 }
 
 const std::vector<gp::cell*> &gp::pool::get_cells() const {
   return cells;
 }
 
-static const char DEFAULT_PLUGIN[] = "libgpmodel.so";
-
 TEST(pool, coupling) {
   const char TEST_FILE_POOL[] = "TEST_pool_coupling";
   const char TEST_FILE_HISTORY[] = "TEST_pool_coupling_history";
   const int chromo_size = 16;
   const unsigned int test_generation = 10;
-  gp::parameterset_base bp;
-  bp.init_with_usual_set(42);
+  gp::configuration_set config;
+
+  std::ifstream infile(DEFAULT_CONFIG);
+  EXPECT_EQ(infile.is_open(), true);
+  config.load(infile);
+  infile.close();
 
   // Ensure each generation has 2^(N+1)-2 cells
   gp::rng_base coupling_ratio_dist(.5);
-  bp.coupling_rates_per_generation = &coupling_ratio_dist;
+  config.coupling_rates_per_generation = &coupling_ratio_dist;
 
   // Ensure natural selection does not happen
   gp::rng_base always_negative(-0.1);
-  bp.natural_selection_dice = &always_negative;
+  config.natural_selection_dice = &always_negative;
 
-  gp::pool pool1(2, {chromo_size, chromo_size}, bp, DEFAULT_PLUGIN);
+  gp::pool pool1(2, {chromo_size, chromo_size}, config);
   pool1.set_chromosome_recording_level(LOG_INFO);
 
   // set up callback
@@ -492,18 +505,18 @@ TEST(pool, coupling) {
   outfile.close();
 
   // Ensure nothing is selected
-  bp.selection_rates_per_generation = .0;
+  config.selection_rates_per_generation = .0;
 
   // Revert the dice to the default
-  bp.natural_selection_dice = &bp.uniform_dist;
+  config.natural_selection_dice = &config.uniform_dist;
 
-  gp::pool pool2(2, {chromo_size, chromo_size}, bp, DEFAULT_PLUGIN);
+  gp::pool pool2(2, {chromo_size, chromo_size}, config);
   for (unsigned int i = 0; i < test_generation; ++i) {
     pool2.next_generation(updated);
   }
   EXPECT_EQ(pool2.get_cells().size(), 0u);
 
-  std::ifstream infile(TEST_FILE_POOL);
+  infile.open(TEST_FILE_POOL);
   EXPECT_TRUE(infile.is_open());
   pool2.load(infile);
   infile.close();
@@ -513,7 +526,8 @@ TEST(pool, coupling) {
   EXPECT_EQ(remove(TEST_FILE_HISTORY), 0);
 
   // Make sure no selection happens if no plugin is loaded
-  gp::pool pool3(2, {chromo_size, chromo_size}, bp, nullptr);
+  config.plugin_path = "";
+  gp::pool pool3(2, {chromo_size, chromo_size}, config);
   for (unsigned int i = 0; i < test_generation; ++i) {
     pool3.next_generation(updated);
   }
@@ -526,8 +540,8 @@ void gp::pool::add_cell(cell *new_cell) {
 
 TEST(pool, load) {
   std::stringstream ss1, ss2;
-  gp::parameterset_base bp;
-  gp::pool pool(0, {}, bp, nullptr);
+  gp::configuration_set config;
+  gp::pool pool(0, {}, config);
   ss1.str("517331,22,0.250000,beef|c0ffee\n"
           "517333,26,1.000000,bad|data\n"
           "517336,generation,1.000000,888|ABC\n"
@@ -551,8 +565,8 @@ TEST(pool, load) {
 }
 
 TEST(pool, stat) {
-  gp::parameterset_base bp;
-  gp::pool pool(1, {1, 1}, bp, nullptr);
+  gp::configuration_set config;
+  gp::pool pool(1, {1, 1}, config);
   pool.add_cell(new gp::cell(std::vector<int>({2})));
 
   std::stringstream ss;

@@ -1,4 +1,6 @@
 #include <iostream>
+#include <iomanip>
+#include <cfloat>
 #include <random>
 #include <list>
 #include <map>
@@ -6,168 +8,6 @@
 #include <assert.h>
 #include "../shared/global.hpp"
 #include "gp.hpp"
-
-gp::rng_base::rng_base(double def) : default_value(def) {}
-
-double gp::rng_base::next() {
-  return default_value;
-}
-
-gp::rng_uniform::rng_uniform()
-  : rng_base(.0), generator(), distribution() {}
-
-gp::rng_uniform::rng_uniform(unsigned int seed)
-  : rng_base(.0), generator(seed), distribution(0.0, 1.0) {}
-
-void gp::rng_uniform::reset(unsigned int seed) {
-  generator.seed(seed);
-}
-
-double gp::rng_uniform::next() {
-  return distribution(generator);
-}
-
-gp::rng_norm::rng_norm()
-  : rng_base(.0), generator(), distribution() {}
-
-gp::rng_norm::rng_norm(unsigned int seed, double mean, double sd)
-  : rng_base(.0), generator(seed), distribution(mean, sd) {}
-
-void gp::rng_norm::reset(unsigned int seed, double mean, double sd) {
-  generator.seed(seed);
-  distribution.param(std::normal_distribution<double>::param_type(mean, sd));
-}
-
-double gp::rng_norm::next() {
-  return distribution(generator);
-}
-
-gp::rng_base gp::biological_parameters::static_generator(.0);
-
-gp::parameterset_base::parameterset_base() : biological_parameters() {
-  ratio_generator = natural_selection_dice = &uniform_dist;
-  mutation_ratio_per_base = &bitswap_ratio_dist;
-  deletion_ratio_per_base = &deletion_ratio_dist;
-  duplication_ratio_per_base = &duplication_ratio_dist;
-  inversion_ratio_per_base = &inversion_ratio_dist;
-  single_crossover_ratio_per_base = &sco_ratio_dist;
-  double_crossover_ratio_per_base = &dco_ratio_dist;
-  coupling_rates_per_generation = &coupling_ratio_dist;
-  deletion_range_generator = &deletion_range_dist;
-  duplication_range_generator = &duplication_range_dist;
-  duplication_repeatcount_generator = &duplication_repeatcount_dist;
-  inversion_range_generator = &inversion_range_dist;
-  crossover_range_generator = &crossover_range_dist;
-}
-
-void gp::parameterset_base::init_with_usual_set(int seed) {
-  uniform_dist.reset(seed);
-  bitswap_ratio_dist.reset(seed, 1.0 / 8, .1);
-  deletion_ratio_dist.reset(seed, 1.0 / 16, .1);
-  duplication_ratio_dist.reset(seed, 1.0 / 16, .1);
-  inversion_ratio_dist.reset(seed, 1.0 / 32, .1);
-  sco_ratio_dist.reset(seed, 1.0 / 32, .1);
-  dco_ratio_dist.reset(seed, 1.0 / 64, .1);
-  coupling_ratio_dist.reset(seed, .3, .1);
-  deletion_range_dist.reset(seed, 6, 2);
-  duplication_range_dist.reset(seed, 4, 2);
-  duplication_repeatcount_dist.reset(seed, 2, .5);
-  inversion_range_dist.reset(seed, 10, 2);
-  crossover_range_dist.reset(seed, 4, 2);
-
-  selection_rates_per_generation = 1.0;
-  fitness_error_margin = 1.0E-6;
-}
-
-void gp::parameterset_base::load(std::istream &s) {
-  struct parameter_value {
-    enum {INT, DOUBLE, RNG} type;
-    union general_field {
-      rng_norm parameterset_base::*field_rng;
-      double parameterset_base::*field_double;
-
-      // G++ does not handle C99's designated initializer in a nested
-      // structure, throwing internal compiler error in reshape_init_class.
-      // To workaround that, define the ctors to initialize the inner union.
-      // http://stackoverflow.com/questions/21579206/is-this-a-gcc-bug-initializing-structs-with-unions
-      // https://gcc.gnu.org/bugzilla/show_bug.cgi?id=59832
-      general_field() {}
-      general_field(rng_norm parameterset_base::*f) : field_rng(f) {}
-      general_field(double parameterset_base::*f) : field_double(f) {}
-    } u;
-    std::string value;
-  };
-
-  static std::map<std::string, parameter_value> defined_parameters = {
-    {"seed", {parameter_value::INT}},
-    {"selection_rates_per_generation", {parameter_value::DOUBLE, {&parameterset_base::selection_rates_per_generation}}},
-    {"fitness_error_margin", {parameter_value::DOUBLE, {&parameterset_base::fitness_error_margin}}},
-    {"coupling_rates_per_generation", {parameter_value::RNG, {&parameterset_base::coupling_ratio_dist}}},
-    {"mutation_ratio_per_base", {parameter_value::RNG, {&parameterset_base::bitswap_ratio_dist}}},
-    {"deletion_ratio_per_base", {parameter_value::RNG, {&parameterset_base::deletion_ratio_dist}}},
-    {"deletion_range_generator", {parameter_value::RNG, {&parameterset_base::deletion_range_dist}}},
-    {"duplication_ratio_per_base", {parameter_value::RNG, {&parameterset_base::duplication_ratio_dist}}},
-    {"duplication_range_generator", {parameter_value::RNG, {&parameterset_base::duplication_range_dist}}},
-    {"duplication_repeatcount_generator", {parameter_value::RNG, {&parameterset_base::duplication_repeatcount_dist}}},
-    {"inversion_ratio_per_base", {parameter_value::RNG, {&parameterset_base::inversion_ratio_dist}}},
-    {"inversion_range_generator", {parameter_value::RNG, {&parameterset_base::inversion_range_dist}}},
-    {"single_crossover_ratio_per_base", {parameter_value::RNG, {&parameterset_base::sco_ratio_dist}}},
-    {"double_crossover_ratio_per_base", {parameter_value::RNG, {&parameterset_base::dco_ratio_dist}}},
-    {"crossover_range_generator", {parameter_value::RNG, {&parameterset_base::crossover_range_dist}}},
-  };
-
-  for (auto it : defined_parameters)
-    it.second.value = "";
-
-  extract_keyvalues(s, [&](const std::string &key,
-                           const std::string &value) {
-    auto found = defined_parameters.find(key);
-    if (found != defined_parameters.end())
-      found->second.value = value;
-  });
-  int seed;
-  try {
-    seed = std::stoi(defined_parameters["seed"].value);
-  }
-  catch (std::exception e) {
-    seed = 0;
-  }
-
-  uniform_dist.reset(seed);
-
-  std::string a, b;
-  double d1, d2;
-  for (auto it : defined_parameters) {
-    switch (it.second.type) {
-    case parameter_value::RNG:
-      if (split(it.second.value, ',', a, b)) {
-        try {
-          d1 = std::stod(a);
-          d2 = std::stod(b);
-        }
-        catch (std::exception e) {
-          d1 = d2 = .0;
-        }
-        (this->*(it.second.u.field_rng)).reset(seed, d1, d2);
-      }
-      break;
-    case parameter_value::DOUBLE:
-      try {
-        d1 = std::stod(it.second.value);
-      }
-      catch (std::exception e) {
-        d1 = .0;
-      }
-      (this->*(it.second.u.field_double)) = d1;
-      break;
-    case parameter_value::INT:
-      break;
-    default:
-      assert(false);
-      break;
-    }
-  }
-}
 
 gp::chromosome::chromosome(int size, base_type initial_value)
   : data(size, initial_value), mutation_records(), mutation_logger() {}
@@ -192,6 +32,10 @@ int gp::chromosome::size() const {
   return data.size();
 }
 
+const std::list<gplog::record*> &gp::chromosome::get_history() const {
+  return mutation_records;
+}
+
 void gp::chromosome::set_recording_level(log_level level) {
   if (level == LOG_NONE) {
     mutation_logger.set_callback(nullptr);
@@ -214,6 +58,13 @@ void gp::chromosome::load(std::string::const_iterator s, int length) {
     data[i] = (*s >= '0' && *s <= '9') ? (*s - '0') :
               (*s >= 'a' && *s <= 'f') ? (*s - 'a' + 10) :
               (*s >= 'A' && *s <= 'F') ? (*s - 'A' + 10) : 0;
+  }
+}
+
+void gp::chromosome::dump(std::ostream &s) const {
+  static const char htoc[] = "0123456789ABCDEF";
+  for (auto &c : data) {
+    s << htoc[c];
   }
 }
 
@@ -468,6 +319,30 @@ gp::cell::~cell() {
     delete p;
 }
 
+void gp::cell::dump(std::ostream &s) const {
+  s << id << ','
+    << generation << ','
+    << std::fixed << std::setw(8) << std::setprecision(6) << fitness << ',';
+  for (size_t i = 0; i < chromos.size(); ++i) {
+    if (i > 0) s << '|';
+    if (chromos[i]) {
+      chromos[i]->dump(s);
+    }
+  }
+  s << std::endl;
+}
+
+void gp::cell::dump_history(std::ostream &s, const char *prefix) const {
+  for (size_t i = 0; i < chromos.size(); ++i) {
+    std::string prefix_str = std::string(prefix) + std::to_string(i) + ',';
+    for (auto it : chromos[i]->get_history()) {
+      s << prefix_str;
+      it->dump(s);
+      s << std::endl;
+    }
+  }
+}
+
 gp::cell *gp::cell::clone(const biological_parameters &params) const {
   cell *cloned = new cell();
   if (cloned) {
@@ -619,15 +494,14 @@ void gp::cell::spawn(const cell &mate,
 
 gp::pool::pool(int n,
                const std::vector<int> &protobiont,
-               biological_parameters &bp,
-               const char *plugin_path)
+               configuration_set &config)
   : cells(n, nullptr),
-    bp(bp),
+    config(config),
     champion(nullptr),
     plugin_handle(nullptr),
     calculate_fitness(nullptr),
     pool_logger() {
-  load_plugin(plugin_path);
+  load_plugin();
   for (int i = 0; i < n; ++i) {
     cells[i] = new cell(protobiont);
     cells[i]->update_fitness(calculate_fitness);
@@ -668,6 +542,60 @@ void gp::pool::load(std::istream &s) {
   }
 }
 
+const gp::cell &gp::pool::get_champion() const {
+  return *champion;
+}
+
+void gp::pool::dump(std::ostream &s) const {
+  for (size_t i = 0; i < cells.size(); ++i) {
+    if (cells[i]) {
+      cells[i]->dump(s);
+    }
+  }
+}
+
+void gp::pool::dump_history(std::ostream &s) const {
+  for (size_t i = 0; i < cells.size(); ++i) {
+    if (cells[i]) {
+      std::string prefix = std::to_string(cells[i]->get_id()) + ',';
+      cells[i]->dump_history(s, prefix.c_str());
+    }
+  }
+}
+
+void gp::pool::dump_stat(std::ostream &s) const {
+  std::vector<std::pair<int, int> > chromo_sizes;
+  double fitness_total, fitness_min, fitness_max, chromos_total;
+  fitness_total = fitness_max = chromos_total = 0;
+  fitness_min = DBL_MAX;
+
+  for (auto it : cells) {
+    double fitness = it->get_fitness();
+    fitness_total += fitness;
+    fitness_min = std::min(fitness_min, fitness);
+    fitness_max = std::max(fitness_max, fitness);
+    chromos_total += it->get_num_chromosomes();
+    it->collect_stat(chromo_sizes);
+  }
+
+  s << "N = " << cells.size() << std::endl
+    << "Fitness = Min:" << fitness_min
+    << " Max:" << fitness_max
+    << " Avg:" << fitness_total / cells.size() << std::endl
+    << "Avg. # of Chromos = " << std::setprecision(2)
+    << 0.01 * std::floor(100.0 * chromos_total / cells.size()) << std::endl
+    << "Avg. Chromosome length =";
+  const size_t n = std::min(static_cast<size_t>(5u), chromo_sizes.size());
+  for (size_t i = 0; i < n; ++i) {
+    auto &item = chromo_sizes[i];
+    s << ' ' << std::setprecision(3)
+      << static_cast<double>(item.first) / item.second;
+  }
+  if (chromo_sizes.size() > 5)
+    s << " ...";
+  s << std::endl;
+}
+
 void gp::pool::clear_history() {
   for (auto it : cells)
     it->clear_history();
@@ -684,8 +612,8 @@ void gp::pool::natural_selection() {
     // If the fitness score of champion data is zero, survival_ratio will be
     // nan, resulting in no selection irrespective of natural_selection_dice.
     double survival_ratio = ((*it)->get_fitness() / champion->get_fitness())
-                            * bp.selection_rates_per_generation;
-    if (survival_ratio < bp.natural_selection_dice->next()) {
+                            * config.selection_rates_per_generation;
+    if (survival_ratio < config.natural_selection_dice->next()) {
       pool_logger.log(LOG_DEBUG, [&]() {
         return new gplog::removed((*it)->get_id(), survival_ratio);
       });
@@ -703,7 +631,7 @@ bool gp::pool::update_champion(const cell &new_born) {
   else {
     double fitness_increase = new_born.get_fitness() - champion->get_fitness();
     if (fitness_increase > .0
-        || (fitness_increase > -bp.fitness_error_margin
+        || (fitness_increase > -config.fitness_error_margin
             && new_born.total_length() < champion->total_length())) {
       delete champion;
       new_champion = new cell(new_born);
@@ -729,14 +657,14 @@ void gp::pool::next_generation(bool &champion_updated) {
   // Make sure at least one pair is coupled to proceed.
   // Simply +1 instead of using std::max for better performance
   int couples =
-    1 + static_cast<int>(bp.coupling_rates_per_generation->next() * num_cells);
+    1 + static_cast<int>(config.coupling_rates_per_generation->next() * num_cells);
 
   for (int i = 0; i < couples; ++i) {
     int idx1, idx2;
-    combination2(num_cells, bp.ratio_generator->next(), idx1, idx2);
+    combination2(num_cells, config.ratio_generator->next(), idx1, idx2);
 
     gp::cell *child1, *child2;
-    cells[idx1]->spawn(*cells[idx2], bp, child1, child2);
+    cells[idx1]->spawn(*cells[idx2], config, child1, child2);
 
     // Spawn can legitimately fail in case of chromosome mismatch
     if (child1 && child2) {

@@ -77,7 +77,7 @@ private:
   }
 
   gp::pool *pool;
-  gp::parameterset_base bp;
+  gp::configuration_set config;
   log_level active_level;
   log_level new_level;
   int processed_generation;
@@ -94,14 +94,13 @@ private:
     if (!filename) {
       pool = new gp::pool(initial_cells,
                           {chromo_size, chromo_size},
-                          bp,
-                          "libgpmodel.so");
+                          config);
       std::cout << "Created a new session" << std::endl;
     }
     else {
       std::ifstream infile(filename);
       if (infile.is_open()) {
-        pool = new gp::pool(0, {}, bp, "libgpmodel.so");
+        pool = new gp::pool(0, {}, config);
         pool->load(infile);
         infile.close();
         std::cout << "Loaded `" << filename << '`' << std::endl;
@@ -144,7 +143,7 @@ private:
     const char config_file[] = "loop.cfg";
     std::ifstream infile(config_file);
     if (infile.is_open()) {
-      bp.load(infile);
+      config.load(infile);
       infile.close();
       std::cout << "Loaded " << config_file << std::endl;
     }
@@ -212,8 +211,8 @@ private:
       }
     }
     else if (strcmp(command, "p") == 0) {
-      std::cout << "Biological Parameters:" << std::endl;
-      bp.dump(std::cout);
+      std::cout << "Configuration set:" << std::endl;
+      config.dump(std::cout);
     }
     else if (strcmp(command, "lp") == 0) {
       load_parameters();
@@ -267,7 +266,7 @@ private:
 public:
   interactive_session()
     : pool(nullptr),
-      bp(),
+      config(),
       active_level(LOG_NONE),
       new_level(LOG_NONE),
       processed_generation(0) {}

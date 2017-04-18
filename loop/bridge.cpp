@@ -10,14 +10,14 @@ void gp::cell::update_fitness(double (*calculate_fitness)(const genome_type&)) {
   fitness = calculate_fitness ? calculate_fitness(genome()) : .0;
 }
 
-void gp::pool::load_plugin(const char *path) {
+void gp::pool::load_plugin() {
   if (!plugin_handle && !calculate_fitness) {
-    auto plugin = dlopen(path, RTLD_LAZY);
+    auto plugin = dlopen(config.plugin_path.c_str(), RTLD_LAZY);
     if (plugin) {
-      auto f = reinterpret_cast<double (*)(const genome_type &)>(dlsym(plugin, "get_fitness"));
+      auto f = dlsym(plugin, config.plugin_entrypoint.c_str());
       if (f) {
         plugin_handle = plugin;
-        calculate_fitness = f;
+        calculate_fitness = reinterpret_cast<double (*)(const genome_type&)>(f);
         return;
       }
       dlclose(plugin);
