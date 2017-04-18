@@ -492,22 +492,40 @@ void gp::cell::spawn(const cell &mate,
   child2 = clone2;
 }
 
-gp::pool::pool(int n,
-               const std::vector<int> &protobiont,
-               configuration_set &config)
-  : cells(n, nullptr),
+gp::pool::pool(int num_cells, configuration_set &config)
+  : cells(num_cells, nullptr),
     config(config),
     champion(nullptr),
     plugin_handle(nullptr),
     calculate_fitness(nullptr),
     pool_logger() {
   load_plugin();
-  for (int i = 0; i < n; ++i) {
-    cells[i] = new cell(protobiont);
+  auto proto = std::vector<int>(config.initial_chromosomes,
+                                config.initial_chromosome_size);
+  for (int i = 0; i < num_cells; ++i) {
+    cells[i] = new cell(proto);
     cells[i]->update_fitness(calculate_fitness);
   }
-  if (n > 0)
+  if (num_cells > 0)
     champion = new cell(*cells[0]);
+}
+
+gp::pool::pool(std::istream &s, configuration_set &config)
+  : cells(),
+    config(config),
+    champion(nullptr),
+    plugin_handle(nullptr),
+    calculate_fitness(nullptr),
+    pool_logger() {
+  load_plugin();
+  for (std::string line; std::getline(s, line); ) {
+    cell *p = new cell(line);
+    if (p) {
+      p->update_fitness(calculate_fitness);
+      cells.push_back(p);
+      update_champion(*p);
+    }
+  }
 }
 
 gp::pool::~pool() {
@@ -520,26 +538,6 @@ gp::pool::~pool() {
     delete champion;
   champion = nullptr;
   unload_plugin();
-}
-
-void gp::pool::load(std::istream &s) {
-  clear_history();
-  for (auto p : cells) {
-    if (p)
-      delete p;
-  }
-  cells.resize(0);
-  delete champion;
-  champion = nullptr;
-
-  for (std::string line; std::getline(s, line); ) {
-    cell *p = new cell(line);
-    if (p) {
-      p->update_fitness(calculate_fitness);
-      cells.push_back(p);
-      update_champion(*p);
-    }
-  }
 }
 
 const gp::cell &gp::pool::get_champion() const {

@@ -35,6 +35,8 @@ TEST(config, inout) {
     "fitness_error_margin = 0\n"
     "plugin_path = \n"
     "plugin_entrypoint = \n"
+    "initial_chromosomes = 0\n"
+    "initial_chromosome_size = 0\n"
   );
 
   ss1.str("unsupported = 0\n"
@@ -63,6 +65,8 @@ TEST(config, inout) {
     "fitness_error_margin = 0\n"
     "plugin_path = \n"
     "plugin_entrypoint = \n"
+    "initial_chromosomes = 0\n"
+    "initial_chromosome_size = 0\n"
   );
 
   std::ifstream infile(DEFAULT_CONFIG);
@@ -88,6 +92,8 @@ TEST(config, inout) {
     "fitness_error_margin = 1e-06\n"
     "plugin_path = bin/libgpmodel.so\n"
     "plugin_entrypoint = get_fitness\n"
+    "initial_chromosomes = 2\n"
+    "initial_chromosome_size = 16\n"
   );
 }
 
@@ -454,7 +460,6 @@ const std::vector<gp::cell*> &gp::pool::get_cells() const {
 TEST(pool, coupling) {
   const char TEST_FILE_POOL[] = "TEST_pool_coupling";
   const char TEST_FILE_HISTORY[] = "TEST_pool_coupling_history";
-  const int chromo_size = 16;
   const unsigned int test_generation = 10;
   gp::configuration_set config;
 
@@ -471,7 +476,7 @@ TEST(pool, coupling) {
   gp::rng_base always_negative(-0.1);
   config.natural_selection_dice = &always_negative;
 
-  gp::pool pool1(2, {chromo_size, chromo_size}, config);
+  gp::pool pool1(2, config);
   pool1.set_chromosome_recording_level(LOG_INFO);
 
   // set up callback
@@ -510,7 +515,7 @@ TEST(pool, coupling) {
   // Revert the dice to the default
   config.natural_selection_dice = &config.uniform_dist;
 
-  gp::pool pool2(2, {chromo_size, chromo_size}, config);
+  gp::pool pool2(2, config);
   for (unsigned int i = 0; i < test_generation; ++i) {
     pool2.next_generation(updated);
   }
@@ -518,20 +523,20 @@ TEST(pool, coupling) {
 
   infile.open(TEST_FILE_POOL);
   EXPECT_TRUE(infile.is_open());
-  pool2.load(infile);
+  gp::pool pool3(infile, config);
   infile.close();
-  EXPECT_EQ(pool2.get_cells().size(), (2u << (test_generation + 1)) - 2);
+  EXPECT_EQ(pool3.get_cells().size(), (2u << (test_generation + 1)) - 2);
 
   EXPECT_EQ(remove(TEST_FILE_POOL), 0);
   EXPECT_EQ(remove(TEST_FILE_HISTORY), 0);
 
   // Make sure no selection happens if no plugin is loaded
   config.plugin_path = "";
-  gp::pool pool3(2, {chromo_size, chromo_size}, config);
+  gp::pool pool4(2, config);
   for (unsigned int i = 0; i < test_generation; ++i) {
-    pool3.next_generation(updated);
+    pool4.next_generation(updated);
   }
-  EXPECT_EQ(pool3.get_cells().size(), (2u << (test_generation + 1)) - 2);
+  EXPECT_EQ(pool4.get_cells().size(), (2u << (test_generation + 1)) - 2);
 }
 
 void gp::pool::add_cell(cell *new_cell) {
@@ -541,7 +546,6 @@ void gp::pool::add_cell(cell *new_cell) {
 TEST(pool, load) {
   std::stringstream ss1, ss2;
   gp::configuration_set config;
-  gp::pool pool(0, {}, config);
   ss1.str("517331,22,0.250000,beef|c0ffee\n"
           "517333,26,1.000000,bad|data\n"
           "517336,generation,1.000000,888|ABC\n"
@@ -551,7 +555,7 @@ TEST(pool, load) {
           "1,-1.0,1.000000,a\n"
         );
   gp::cell::reset_counter();
-  pool.load(ss1);
+  gp::pool pool(ss1, config);
   pool.dump(ss2);
   EXPECT_THAT(ss2.str().c_str(),
               testing::MatchesRegex("0,22," ANYFITNESS ",BEEF\\|C0FFEE\n"
@@ -566,7 +570,9 @@ TEST(pool, load) {
 
 TEST(pool, stat) {
   gp::configuration_set config;
-  gp::pool pool(1, {1, 1}, config);
+  config.initial_chromosomes = 2;
+  config.initial_chromosome_size = 1;
+  gp::pool pool(1, config);
   pool.add_cell(new gp::cell(std::vector<int>({2})));
 
   std::stringstream ss;

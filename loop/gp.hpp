@@ -97,11 +97,9 @@ namespace gp {
   public:
     logger pool_logger;
 
-    pool(int n,
-         const std::vector<int> &protobiont,
-         configuration_set &config);
+    pool(int num_cells, configuration_set &config);
+    pool(std::istream &s, configuration_set &config);
     virtual ~pool();
-    void load(std::istream &s);
     void add_cell(cell *new_cell);
     void dump(std::ostream &s) const;
     void dump_history(std::ostream &s) const;

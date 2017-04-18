@@ -84,7 +84,9 @@ void gp::biological_parameters::dump(std::ostream &s) const {
 gp::configuration_set::configuration_set()
   : biological_parameters(),
     plugin_path(),
-    plugin_entrypoint() {
+    plugin_entrypoint(),
+    initial_chromosomes(0),
+    initial_chromosome_size(0) {
   ratio_generator = natural_selection_dice = &uniform_dist;
   mutation_ratio_per_base = &bitswap_ratio_dist;
   deletion_ratio_per_base = &deletion_ratio_dist;
@@ -102,11 +104,12 @@ gp::configuration_set::configuration_set()
 
 void gp::configuration_set::load(std::istream &s) {
   struct parameter_value {
-    enum {SEED, DOUBLE, RNG, STRING} type;
+    enum {SEED, DOUBLE, RNG, STRING, INT} type;
     union general_field {
       rng_norm configuration_set::*field_rng;
       double configuration_set::*field_double;
       std::string configuration_set::*field_string;
+      int configuration_set::*field_integer;
 
       // G++ does not handle C99's designated initializer in a nested
       // structure, throwing internal compiler error in reshape_init_class.
@@ -117,6 +120,7 @@ void gp::configuration_set::load(std::istream &s) {
       general_field(rng_norm configuration_set::*f) : field_rng(f) {}
       general_field(double configuration_set::*f) : field_double(f) {}
       general_field(std::string configuration_set::*f) : field_string(f) {}
+      general_field(int configuration_set::*f) : field_integer(f) {}
     } u;
     std::string value;
   };
@@ -139,6 +143,8 @@ void gp::configuration_set::load(std::istream &s) {
     {"crossover_range_generator", {parameter_value::RNG, {&configuration_set::crossover_range_dist}}},
     {"plugin_path", {parameter_value::STRING, {&configuration_set::plugin_path}}},
     {"plugin_entrypoint", {parameter_value::STRING, {&configuration_set::plugin_entrypoint}}},
+    {"initial_chromosomes", {parameter_value::INT, {&configuration_set::initial_chromosomes}}},
+    {"initial_chromosome_size", {parameter_value::INT, {&configuration_set::initial_chromosome_size}}},
   };
 
   for (auto it : defined_parameters)
@@ -162,8 +168,12 @@ void gp::configuration_set::load(std::istream &s) {
 
   std::string a, b;
   double d1, d2;
+  int n;
   for (auto it : defined_parameters) {
     switch (it.second.type) {
+    case parameter_value::SEED:
+      // Seed should have been loaded before the loop.  Skip.
+      break;
     case parameter_value::RNG:
       if (split(it.second.value, ',', a, b)) {
         try {
@@ -188,8 +198,14 @@ void gp::configuration_set::load(std::istream &s) {
     case parameter_value::STRING:
       (this->*(it.second.u.field_string)) = it.second.value;
       break;
-    case parameter_value::SEED:
-      // Seed should have been loaded before the loop.  Skip.
+    case parameter_value::INT:
+      try {
+        n = std::stoi(it.second.value);
+      }
+      catch (std::exception e) {
+        n = 0;
+      }
+      (this->*(it.second.u.field_integer)) = n;
       break;
     default:
       assert(false);
@@ -201,5 +217,8 @@ void gp::configuration_set::load(std::istream &s) {
 void gp::configuration_set::dump(std::ostream &s) const {
   biological_parameters::dump(s);
   s << "plugin_path = " << plugin_path << std::endl
-    << "plugin_entrypoint = " << plugin_entrypoint << std::endl;
+    << "plugin_entrypoint = " << plugin_entrypoint << std::endl
+    << "initial_chromosomes = " << initial_chromosomes << std::endl
+    << "initial_chromosome_size = " << initial_chromosome_size << std::endl
+    ;
 }

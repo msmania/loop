@@ -9,6 +9,8 @@
 #include <functional>
 #include "gp.hpp"
 
+static const char DEFAULT_CONFIG[] = "loop.cfg";
+
 class signal_hook {
 private:
   static const int SIGMAX = 32;
@@ -88,20 +90,15 @@ private:
                 << std::endl;
       return;
     }
-    const int initial_cells = 2;
-    const int chromo_size = 16;
 
     if (!filename) {
-      pool = new gp::pool(initial_cells,
-                          {chromo_size, chromo_size},
-                          config);
+      pool = new gp::pool(2, config);
       std::cout << "Created a new session" << std::endl;
     }
     else {
       std::ifstream infile(filename);
       if (infile.is_open()) {
-        pool = new gp::pool(0, {}, config);
-        pool->load(infile);
+        pool = new gp::pool(infile, config);
         infile.close();
         std::cout << "Loaded `" << filename << '`' << std::endl;
       }
@@ -139,8 +136,7 @@ private:
     std::cout << "Current generation: " << processed_generation << std::endl;
   }
 
-  void load_parameters() {
-    const char config_file[] = "loop.cfg";
+  void load_parameters(const char *config_file) {
     std::ifstream infile(config_file);
     if (infile.is_open()) {
       config.load(infile);
@@ -215,7 +211,7 @@ private:
       config.dump(std::cout);
     }
     else if (strcmp(command, "lp") == 0) {
-      load_parameters();
+      load_parameters(DEFAULT_CONFIG);
     }
     else if (strcmp(command, "w") == 0) {
       write_snapshot();
@@ -264,12 +260,15 @@ private:
   }
 
 public:
-  interactive_session()
+  interactive_session(const char *config_file)
     : pool(nullptr),
       config(),
       active_level(LOG_NONE),
       new_level(LOG_NONE),
-      processed_generation(0) {}
+      processed_generation(0) {
+    if (config_file)
+      load_parameters(config_file);
+  }
   ~interactive_session() {
     if (pool) delete pool;
   }
@@ -280,7 +279,7 @@ public:
 };
 
 int main(int argc, char *argv[]) {
-  interactive_session session;
+  interactive_session session(argc >= 2 ? argv[1] : DEFAULT_CONFIG);
   session.start();
   return 0;
 }

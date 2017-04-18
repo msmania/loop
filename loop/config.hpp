@@ -77,6 +77,8 @@ namespace gp {
 
     std::string plugin_path;
     std::string plugin_entrypoint;
+    int initial_chromosomes;
+    int initial_chromosome_size;
 
     configuration_set();
     void load(std::istream &s);
