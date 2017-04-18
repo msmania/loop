@@ -6,7 +6,7 @@
 #include <dlfcn.h>
 #include "gp.hpp"
 
-void gp::cell::update_fitness() {
+void gp::cell::update_fitness(double (*calculate_fitness)(const genome_type&)) {
   fitness = calculate_fitness ? calculate_fitness(genome()) : .0;
 }
 

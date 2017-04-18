@@ -121,13 +121,15 @@ void gp::pool::dump_stat(std::ostream &s) const {
     << " Max:" << fitness_max
     << " Avg:" << fitness_total / cells.size() << std::endl
     << "Avg. # of Chromos = " << std::setprecision(2)
-    << chromos_total / cells.size() << std::endl
+    << 0.01 * std::floor(100.0 * chromos_total / cells.size()) << std::endl
     << "Avg. Chromosome length =";
-  const unsigned int n = chromo_sizes.size() > 5 ? 5 : chromo_sizes.size();
-  for (unsigned int i = 0; i < n; ++i) {
+  const size_t n = std::min(static_cast<size_t>(5u), chromo_sizes.size());
+  for (size_t i = 0; i < n; ++i) {
     auto &item = chromo_sizes[i];
     s << ' ' << std::setprecision(3)
       << static_cast<double>(item.first) / item.second;
   }
+  if (chromo_sizes.size() > 5)
+    s << " ...";
   s << std::endl;
 }

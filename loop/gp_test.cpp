@@ -530,23 +530,39 @@ TEST(pool, load) {
   gp::pool pool(0, {}, bp, nullptr);
   ss1.str("517331,22,0.250000,beef|c0ffee\n"
           "517333,26,1.000000,bad|data\n"
-          "517336,generation,1.000000,888|ABC");
+          "517336,generation,1.000000,888|ABC\n"
+          "1234,2.0,1.000000,|ABC\n"
+          "5678,-1.0,1.000000,DEF|\n"
+          "ABCD,-1.0,1.000000,|\n"
+          "1,-1.0,1.000000,a\n"
+        );
   gp::cell::reset_counter();
   pool.load(ss1);
   pool.dump(ss2);
   EXPECT_THAT(ss2.str().c_str(),
               testing::MatchesRegex("0,22," ANYFITNESS ",BEEF\\|C0FFEE\n"
                                     "1,26," ANYFITNESS ",BAD\\|DA0A\n"
-                                    "2,0," ANYFITNESS ",888\\|ABC\n"));
+                                    "2,0," ANYFITNESS ",888\\|ABC\n"
+                                    "3,2," ANYFITNESS ",\\|ABC\n"
+                                    "4,0," ANYFITNESS ",DEF\\|\n"
+                                    "5,0," ANYFITNESS ",\\|\n"
+                                    "6,0," ANYFITNESS ",A\n"
+                                  ));
 }
 
 TEST(pool, stat) {
   gp::parameterset_base bp;
   gp::pool pool(1, {1, 1}, bp, nullptr);
   pool.add_cell(new gp::cell(std::vector<int>({2})));
-  pool.add_cell(new gp::cell(std::vector<int>({4, 2, 4, 4, 4, 10, 10, 10})));
 
   std::stringstream ss;
   pool.dump_stat(ss);
-  EXPECT_NE(ss.str().find("2.33 1.5 4 4 4"), std::string::npos);
+  EXPECT_THAT(ss.str().c_str(),
+              testing::HasSubstr("Avg. Chromosome length = 1.5 1\n"));
+
+  pool.add_cell(new gp::cell(std::vector<int>({4, 2, 4, 4, 4, 10, 10, 10})));
+  ss.str("");
+  pool.dump_stat(ss);
+  EXPECT_THAT(ss.str().c_str(),
+              testing::HasSubstr("Avg. Chromosome length = 2.33 1.5 4 4 4 ...\n"));
 }

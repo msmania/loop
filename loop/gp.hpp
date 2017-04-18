@@ -138,9 +138,7 @@ namespace gp {
   public:
     static void reset_counter();
 
-    double (*calculate_fitness)(const genome_type &genome);
-
-    cell(std::string s, double (*calculate_fitness)(const genome_type&));
+    cell(std::string s);
     cell(std::vector<int> chromo_struct);
     cell(const cell &original);
     virtual ~cell();
@@ -160,7 +158,7 @@ namespace gp {
                const biological_parameters &params,
                cell *&child1,
                cell *&child2) const;
-    void update_fitness();
+    void update_fitness(double (*calculate_fitness)(const genome_type&));
   };
 
   class pool {

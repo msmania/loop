@@ -431,15 +431,13 @@ gp::cell::cell()
   : id(++id_generator),
     generation(0),
     chromos(),
-    fitness(.0),
-    calculate_fitness(nullptr) {}
+    fitness(.0) {}
 
-gp::cell::cell(std::string s, double (*calculate_fitness)(const genome_type&))
+gp::cell::cell(std::string s)
   : id(0),
     generation(0),
     chromos(),
-    fitness(.0),
-    calculate_fitness(calculate_fitness) {
+    fitness(.0) {
   load(s);
 }
 
@@ -447,8 +445,7 @@ gp::cell::cell(const cell &original)
   : id(original.id),
     generation(original.generation),
     chromos(original.chromos.size(), nullptr),
-    fitness(original.fitness),
-    calculate_fitness(original.calculate_fitness) {
+    fitness(original.fitness) {
   for (size_t i = 0; i < chromos.size(); ++i) {
     chromos[i] = new chromosome(*original.chromos[i]);
   }
@@ -458,8 +455,7 @@ gp::cell::cell(std::vector<int> chromo_struct)
   : id(++id_generator),
     generation(0),
     chromos(chromo_struct.size(), nullptr),
-    fitness(.0),
-    calculate_fitness(nullptr) {
+    fitness(.0) {
   for (size_t i = 0; i < chromos.size(); ++i) {
     if (chromo_struct[i] > 0) {
       chromos[i] = new chromosome(chromo_struct[i], 0);
@@ -478,7 +474,6 @@ gp::cell *gp::cell::clone(const biological_parameters &params) const {
     cloned->generation = generation + 1;
     cloned->fitness = fitness;
     cloned->chromos.resize(chromos.size());
-    cloned->calculate_fitness = calculate_fitness;
     for (size_t i = 0; i < chromos.size(); ++i) {
       cloned->chromos[i] = chromos[i]->clone(params);
     }
@@ -514,7 +509,7 @@ void gp::cell::load(std::string s) {
       break;
     case token_type::token_generation:
       try {
-        generation = std::stod(s.substr(begin, end - begin));
+        generation = std::max(std::stoi(s.substr(begin, end - begin)), 0);
       }
       catch (std::exception) {
         generation = 0;
@@ -524,17 +519,18 @@ void gp::cell::load(std::string s) {
     begin = end + 1;
   }
 
-  while (begin < s.size() && end != std::string::npos) {
-    end = s.find('|', begin);
-    if (end == std::string::npos) end = s.size();
-    auto p = new chromosome(0, 0);
-    p->load(s.begin() + begin, end - begin);
-    chromos.push_back(p);
-    begin = end + 1;
+  if (end != std::string::npos) {
+    while (begin <= s.size()) {
+      end = s.find('|', begin);
+      if (end == std::string::npos) end = s.size();
+      auto p = new chromosome(0, 0);
+      p->load(s.begin() + begin, end - begin);
+      chromos.push_back(p);
+      begin = end + 1;
+    }
   }
 
   id = ++id_generator;
-  update_fitness();
 }
 
 void gp::cell::clear_history() {
@@ -634,8 +630,7 @@ gp::pool::pool(int n,
   load_plugin(plugin_path);
   for (int i = 0; i < n; ++i) {
     cells[i] = new cell(protobiont);
-    cells[i]->calculate_fitness = calculate_fitness;
-    cells[i]->update_fitness();
+    cells[i]->update_fitness(calculate_fitness);
   }
   if (n > 0)
     champion = new cell(*cells[0]);
@@ -664,8 +659,9 @@ void gp::pool::load(std::istream &s) {
   champion = nullptr;
 
   for (std::string line; std::getline(s, line); ) {
-    cell *p = new cell(line, calculate_fitness);
+    cell *p = new cell(line);
     if (p) {
+      p->update_fitness(calculate_fitness);
       cells.push_back(p);
       update_champion(*p);
     }
@@ -742,20 +738,23 @@ void gp::pool::next_generation(bool &champion_updated) {
     gp::cell *child1, *child2;
     cells[idx1]->spawn(*cells[idx2], bp, child1, child2);
 
-    pool_logger.log(LOG_INFO, [&]() {
-      return new gplog::spawn(cells[idx1]->get_id(),
-                              cells[idx2]->get_id(),
-                              child1->get_id(),
-                              child2->get_id());
-    });
+    // Spawn can legitimately fail in case of chromosome mismatch
+    if (child1 && child2) {
+      pool_logger.log(LOG_INFO, [&]() {
+        return new gplog::spawn(cells[idx1]->get_id(),
+                                cells[idx2]->get_id(),
+                                child1->get_id(),
+                                child2->get_id());
+      });
 
-    child1->update_fitness();
-    cells.push_back(child1);
-    updated |= update_champion(*child1);
+      child1->update_fitness(calculate_fitness);
+      cells.push_back(child1);
+      updated |= update_champion(*child1);
 
-    child2->update_fitness();
-    cells.push_back(child2);
-    updated |= update_champion(*child2);
+      child2->update_fitness(calculate_fitness);
+      cells.push_back(child2);
+      updated |= update_champion(*child2);
+    }
   }
   natural_selection();
   num_cells = cells.size();
