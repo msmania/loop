@@ -1,4 +1,4 @@
-SUBDIRS=shared model loop
+SUBDIRS=shared model communication loop
 
 all:
 	@for SUBDIR in $(SUBDIRS); do (make -C $$SUBDIR $@); done
