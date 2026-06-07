@@ -1,0 +1,21 @@
+# Live-server (engined) runtime configuration. Simulation tunables stay in
+# rules.yaml; this file controls the real-time loop and streaming cadence.
+world_id: main
+
+# Ticks simulated per second when running.
+tick_rate: 10.0
+
+# Position-snapshot publish rate, decoupled from tick_rate so a fast simulation
+# does not flood clients. Frames between publishes are coalesced.
+snapshot_hz: 8.0
+
+# How often (seconds) to emit a full keyframe snapshot; deltas are sent between
+# keyframes so late joiners / desynced clients can resync.
+keyframe_every_sec: 5.0
+
+# Whether the shared world begins playing on boot (admins can pause via the API).
+start_running: true
+
+# Above this living-population count, position snapshots are sent as a bounded
+# stratified sample (stats stay exact) so frames don't grow without limit.
+sample_threshold: 1500
