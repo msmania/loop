@@ -1,0 +1,8 @@
+# Little food, far apart.
+name: desert
+width: 300
+height: 300
+spawn_zone: {x: 150, y: 150, r: 80}
+food:
+  max: 400
+  per_tick: 2

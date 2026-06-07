@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<header>
+  <h1>Loop</h1>
+  <ul class="legend">
+    <li><i class="food"></i>food</li>
+    <li><i class="calm"></i>peaceful</li>
+    <li><i class="wild"></i>aggressive</li>
+    <li><i class="zone"></i>spawn zone</li>
+    <li>faint = hungry</li>
+  </ul>
+  <form id="add">
+    <input name="host" placeholder="localhost:8081" aria-label="Address of another field" required>
+    <button>Add field</button>
+  </form>
+</header>
+<main id="fields"></main>
+
+<template id="field">
+  <section class="field">
+    <div class="view">
+      <div class="bar">
+        <h2></h2><span class="status"></span>
+        <button class="remove" title="Remove this field from the page">✕</button>
+      </div>
+      <canvas></canvas>
+      <div class="bar">
+        <button class="play">Pause</button>
+        <span class="speeds"></span>
+        <button class="reset">Reset</button>
+      </div>
+      <form class="bar spawn">
+        <button>Spawn</button>
+        <input name="count" type="number" min="1" max="100" value="10" aria-label="How many">
+        <input name="genome" placeholder="random genome, or paste one" aria-label="Genome">
+      </form>
+    </div>
+    <aside>
+      <dl class="stats"></dl>
+      <h3>Average genes</h3>
+      <div class="mean"></div>
+      <h3>Selected</h3>
+      <div class="selected">Click an entity.</div>
+      <h3>Events <label><input type="checkbox" class="fights"> fights</label></h3>
+      <ol class="events"></ol>
+    </aside>
+  </section>
+</template>
+<script type="module" src="app.js"></script>
+</html>

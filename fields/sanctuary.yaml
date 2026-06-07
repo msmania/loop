@@ -1,0 +1,4 @@
+# Like the meadow, but fights do no harm, so being aggressive is a waste.
+name: sanctuary
+fight:
+  damage: 0
