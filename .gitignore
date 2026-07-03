@@ -10,6 +10,11 @@ coverage.*
 go.work
 go.work.sum
 
+# Node / frontend build artifacts (the frontend source itself IS checked in)
+node_modules/
+dist/
+*.tsbuildinfo
+
 # Editor / OS cruft
 .idea/
 .vscode/
