@@ -14,19 +14,22 @@
     <li><i class="zone"></i>spawn zone</li>
     <li>faint = hungry</li>
   </ul>
+</header>
+<nav>
+  <div id="tabs" role="tablist" aria-label="Fields"></div>
   <form id="add">
     <input name="host" placeholder="localhost:8081" aria-label="Address of another field" required>
     <button>Add field</button>
   </form>
-</header>
+</nav>
 <main id="fields"></main>
 
 <template id="field">
-  <section class="field">
+  <section class="field" role="tabpanel">
     <div class="view">
       <div class="bar">
         <h2></h2><span class="status"></span>
-        <button class="remove" title="Remove this field from the page">✕</button>
+        <button class="remove" title="Remove this field from the page">Remove</button>
       </div>
       <canvas></canvas>
       <div class="bar">

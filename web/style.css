@@ -1,7 +1,13 @@
 :root { color-scheme: dark; --bg: #10151c; --panel: #18202a; --line: #2b3644; --text: #dbe4ee; --dim: #8b9bad; --calm: #5aa9ff; --wild: #ff8a3c; --food: #62b872; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
-header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 16px; }
+nav { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: end; padding: 0 16px; border-bottom: 1px solid var(--line); }
+#tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+#tabs button { border-radius: 6px 6px 0 0; border-bottom: 0; padding: 6px 14px; color: var(--dim); background: none; }
+#tabs button[aria-selected=true] { color: var(--text); background: var(--panel); box-shadow: inset 0 2px var(--calm); }
+#tabs small { margin-left: 8px; font-variant-numeric: tabular-nums; }
 h1 { font-size: 18px; margin: 0; }
 h2 { font-size: 16px; margin: 0; }
 h3 { font-size: 12px; margin: 14px 0 4px; color: var(--dim); font-weight: 600; }
@@ -10,17 +16,18 @@ h3 label { float: right; font-weight: 400; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
 .food { background: var(--food); } .calm { background: var(--calm); } .wild { background: var(--wild); }
 .legend .zone { border: 1px dashed var(--dim); }
-#add { margin-left: auto; display: flex; gap: 6px; }
+#add { margin-left: auto; display: flex; gap: 6px; padding-bottom: 6px; }
 button, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; }
 button { cursor: pointer; } button:hover { border-color: var(--dim); }
 button.on { background: var(--calm); color: #06121f; }
-main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr)); gap: 16px; padding: 16px; }
+main { padding: 16px; }
 .field { display: flex; flex-wrap: wrap; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 .field button, .field input { background: var(--bg); } .field button.on { background: var(--calm); }
-.view { flex: 1 1 340px; min-width: 0; max-width: 760px; }
-aside { flex: 1 1 220px; min-width: 0; max-width: 320px; }
+/* As large as fits, without pushing the controls below the window. */
+.view { flex: 1 1 340px; min-width: 0; max-width: max(300px, (100vh - 270px) * var(--aspect, 1)); }
+aside { flex: 1 1 240px; min-width: 0; max-width: 420px; }
 .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
-.status { color: var(--dim); } .remove { margin-left: auto; border: 0; }
+.status { color: var(--dim); } .remove { margin-left: auto; }
 .speeds { display: flex; gap: 4px; }
 canvas { display: block; width: 100%; background: #0b0f14; border-radius: 5px; cursor: crosshair; }
 .spawn [name=count] { width: 64px; } .spawn [name=genome] { flex: 1; min-width: 120px; }
