@@ -1,22 +1,2 @@
-# Build artifacts
-build/
-
-# Test binaries and coverage
-*.test
-*.out
-coverage.*
-
-# Go workspace file
-go.work
-go.work.sum
-
-# Node / frontend build artifacts (the frontend source itself IS checked in)
-node_modules/
-dist/
-*.tsbuildinfo
-
-# Editor / OS cruft
-.idea/
-.vscode/
-*.swp
+/loop
 .DS_Store
