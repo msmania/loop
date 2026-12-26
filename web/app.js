@@ -1,5 +1,6 @@
 // Shows one or more fields. Each field is its own server; the page connects to
 // the ones listed in ?fields=host:port,host:port, or to the server it came from.
+// Each has a tab. Fields in the background stay connected but are not drawn.
 
 const ACTIONS = ["wandering", "going for food", "going for a mate", "hunting", "fleeing"];
 const SPEEDS = [1, 5, 20, 50];
@@ -14,7 +15,12 @@ class Field {
     this.$ = (selector) => this.root.querySelector(selector);
     this.ctx = this.$("canvas").getContext("2d");
     this.selected = null;
-    this.$("h2").textContent = host;
+    this.tab = el("button", "");
+    this.tab.append(el("span", ""), el("small", ""));
+    this.tab.setAttribute("role", "tab");
+    this.tab.onclick = () => show(this);
+    this.name = host;
+    this.label("…");
 
     this.$(".play").onclick = () => this.send({ cmd: this.state?.paused ? "play" : "pause" });
     this.$(".reset").onclick = () => this.send({ cmd: "reset" });
@@ -42,6 +48,7 @@ class Field {
     this.socket.onclose = () => {
       if (this.closed) return;
       this.status("not connected, retrying…");
+      this.label("offline");
       this.retry = setTimeout(() => this.connect(), 2000);
     };
   }
@@ -52,6 +59,14 @@ class Field {
     clearTimeout(this.retry);
     this.socket.close();
     this.root.remove();
+    this.tab.remove();
+  }
+
+  label(count) {
+    this.$("h2").textContent = this.name;
+    this.root.setAttribute("aria-label", this.name);
+    this.tab.firstChild.textContent = this.name;
+    this.tab.lastChild.textContent = count;
   }
 
   send(command) {
@@ -63,8 +78,9 @@ class Field {
   receive(msg) {
     if (msg.type === "hello") {
       this.info = msg;
-      this.$("h2").textContent = msg.field.name;
-      this.$("canvas").style.aspectRatio = `${msg.field.width} / ${msg.field.height}`;
+      this.name = msg.field.name;
+      this.root.style.setProperty("--aspect", msg.field.width / msg.field.height);
+      this.$("canvas").style.aspectRatio = "var(--aspect)";
     } else if (msg.type === "state") {
       this.update(msg);
     } else if (msg.type === "entity") {
@@ -86,6 +102,7 @@ class Field {
     this.since = performance.now();
 
     const alive = state.entities.length;
+    this.label(alive.toLocaleString());
     this.status(`tick ${state.tick.toLocaleString()}${alive ? "" : " · extinct, spawn some to restart"}`);
     this.$(".play").textContent = state.paused ? "Play" : "Pause";
     [...this.$(".speeds").children].forEach((b, i) => b.classList.toggle("on", SPEEDS[i] === state.speed));
@@ -149,7 +166,7 @@ class Field {
   }
 
   draw(now) {
-    if (!this.state) return;
+    if (!this.state || this.root.hidden) return;
     const canvas = this.$("canvas"), ctx = this.ctx;
     const width = Math.round(canvas.clientWidth * devicePixelRatio), height = Math.round(canvas.clientHeight * devicePixelRatio);
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
@@ -201,34 +218,50 @@ function describe(e) {
 }
 
 let fields = [];
+let shown = null;
 
 function addField(host) {
-  if (fields.some((f) => f.host === host)) return;
-  const field = new Field(host);
-  fields.push(field);
-  document.getElementById("fields").append(field.root);
+  let field = fields.find((f) => f.host === host);
+  if (!field) {
+    field = new Field(host);
+    fields.push(field);
+    document.getElementById("fields").append(field.root);
+    document.getElementById("tabs").append(field.tab);
+  }
+  return field;
 }
 
-function removeField(field) {
-  field.close();
-  fields = fields.filter((f) => f !== field);
+function show(field) {
+  shown = field;
+  for (const f of fields) {
+    f.root.hidden = f !== field;
+    f.tab.setAttribute("aria-selected", f === field);
+  }
   remember();
 }
 
-// The address keeps the list, so a reload or a bookmark shows the same fields.
+function removeField(field) {
+  const i = fields.indexOf(field);
+  field.close();
+  fields.splice(i, 1);
+  show(fields[i] ?? fields[i - 1]);
+}
+
+// The address keeps the list and the open tab, so a reload or a bookmark shows
+// the same thing.
 function remember() {
-  history.replaceState(null, "", `?fields=${fields.map((f) => f.host).join(",")}`);
+  history.replaceState(null, "", `?fields=${fields.map((f) => f.host).join(",")}${shown ? `#${shown.host}` : ""}`);
 }
 
 document.getElementById("add").onsubmit = (e) => {
   e.preventDefault();
-  addField(e.target.elements.host.value.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, ""));
+  show(addField(e.target.elements.host.value.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "")));
   e.target.reset();
-  remember();
 };
 
 const listed = new URLSearchParams(location.search).get("fields");
 (listed ? listed.split(",") : [location.host]).forEach(addField);
+show(fields.find((f) => `#${f.host}` === location.hash) ?? fields[0]);
 
 requestAnimationFrame(function frame(now) {
   for (const field of fields) field.draw(now);
