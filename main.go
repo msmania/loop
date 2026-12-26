@@ -8,7 +8,7 @@ import (
 
 const usage = `usage:
   loop run   [flags] FIELD.yaml...   simulate without a browser and print a summary
-  loop serve [flags] FIELD.yaml      run one field and serve it to browsers
+  loop serve [flags] FIELD.yaml...   run fields and serve them to browsers
 
 Use "loop run -h" or "loop serve -h" for the flags.`
 

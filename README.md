@@ -11,13 +11,12 @@ Named after the novel [ループ](https://ja.wikipedia.org/wiki/ループ_(鈴�
 Needs Go 1.26 or later.
 
 ```sh
-# One server is one field. Start as many as you like, each in its own terminal.
-make serve FIELD=meadow PORT=8080
-make serve FIELD=desert PORT=8081
+make serve                         # every field, on port 8080
+make serve FIELD=desert PORT=8081  # only one
 ```
 
-Open <http://localhost:8080/?fields=localhost:8080,localhost:8081> to get a
-tab for each, or add fields on the page.
+Open <http://localhost:8080>. Each field has a tab, and the page can add fields
+from other servers.
 There is no login: anyone who can reach a server can control it.
 
 ```sh
@@ -52,15 +51,32 @@ A child's energy comes out of its parents, so food is the only source.
 **Field** (`fields/*.yaml`). Only the values that differ from `Default` in
 `world/config.go`. The same field and seed always give the same history.
 
+**Server** (`server/`). Fields on one server share an address and nothing else:
+each has its own world, clock and goroutine.
+
 **Code**
 
 - `genome/`: genes, inheritance, hex format
 - `world/`: the simulation; knows nothing about servers
-- `server/`: runs a world in real time and streams it over a WebSocket
+- `server/`: runs worlds in real time and streams them over WebSockets
 - `web/`: the page, plain JavaScript with no build step
 - `run.go`, `serve.go`: the two commands
 
 `make test` runs the checks.
+
+## Deploy
+
+Every push to `main` publishes `ghcr.io/msmania/loop` for amd64 and arm64,
+tagged `latest` and `sha-<commit>`. The container serves every field on port
+8080 over plain HTTP. To build and run it here:
+
+```sh
+docker build -f deploy/Dockerfile -t loop .
+docker run --rm -p 8080:8080 loop
+```
+
+Run a single instance: worlds live in memory, so a second instance would show
+different ones, and a restart begins again.
 
 ## License
 

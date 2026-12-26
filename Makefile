@@ -1,4 +1,4 @@
-FIELD ?= meadow
+FIELD ?= *
 PORT  ?= 8080
 
 .PHONY: build serve test clean
@@ -6,7 +6,7 @@ PORT  ?= 8080
 build:
 	go build -o build/loop .
 
-# One server is one field: make serve FIELD=desert PORT=8081
+# Every field, or only one: make serve FIELD=desert PORT=8081
 serve: build
 	./build/loop serve -addr localhost:$(PORT) fields/$(FIELD).yaml
 

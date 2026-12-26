@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -95,7 +96,13 @@ func Load(path string) (Config, error) {
 	return c, nil
 }
 
+// Names are part of addresses.
+var validName = regexp.MustCompile(`^[a-z0-9-]+$`)
+
 func (c Config) validate() error {
+	if !validName.MatchString(c.Name) {
+		return fmt.Errorf("name %q must be lowercase letters, digits and dashes", c.Name)
+	}
 	if !(c.Width > 0 && c.Height > 0) {
 		return errors.New("width and height must be positive")
 	}
