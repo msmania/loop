@@ -1,4 +1,4 @@
-// Package server runs one field in real time and streams it to browsers.
+// Package server runs fields in real time and streams them to browsers.
 package server
 
 import (
@@ -74,11 +74,21 @@ func (s *Server) Run(ctx context.Context) {
 	}
 }
 
-// Handler serves the page and the stream.
-func (s *Server) Handler() http.Handler {
+// Handler serves the page, the names of the fields, and a stream for each. The
+// first field is also at /ws, so that a host alone is enough to find it.
+func Handler(servers []*Server) http.Handler {
 	mux := http.NewServeMux()
+	names := make([]string, len(servers))
+	for i, s := range servers {
+		names[i] = s.config.Name
+		mux.HandleFunc("GET /ws/"+s.config.Name, s.serveSocket)
+	}
+	mux.HandleFunc("GET /ws", servers[0].serveSocket)
+	mux.HandleFunc("GET /fields", func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(rw).Encode(names)
+	})
 	mux.Handle("GET /", http.FileServerFS(web.Files))
-	mux.HandleFunc("GET /ws", s.serveSocket)
 	return mux
 }
 

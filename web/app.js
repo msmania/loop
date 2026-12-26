@@ -1,5 +1,6 @@
-// Shows one or more fields. Each field is its own server; the page connects to
-// the ones listed in ?fields=host:port,host:port, or to the server it came from.
+// Shows one or more fields. The page connects to the ones listed in
+// ?fields=host:port/name,host:port/name, or to all of the server it came from.
+// Without a name, it is the server's first field.
 // Each has a tab. Fields in the background stay connected but are not drawn.
 
 const ACTIONS = ["wandering", "going for food", "going for a mate", "hunting", "fleeing"];
@@ -9,8 +10,8 @@ const BEAT = 100; // ms between states, as in server.go
 const el = (tag, text, className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
 
 class Field {
-  constructor(host) {
-    this.host = host;
+  constructor(address) {
+    this.address = address;
     this.root = document.getElementById("field").content.firstElementChild.cloneNode(true);
     this.$ = (selector) => this.root.querySelector(selector);
     this.ctx = this.$("canvas").getContext("2d");
@@ -19,7 +20,7 @@ class Field {
     this.tab.append(el("span", ""), el("small", ""));
     this.tab.setAttribute("role", "tab");
     this.tab.onclick = () => show(this);
-    this.name = host;
+    this.name = address;
     this.label("…");
 
     this.$(".play").onclick = () => this.send({ cmd: this.state?.paused ? "play" : "pause" });
@@ -43,7 +44,8 @@ class Field {
   connect() {
     this.status("connecting…");
     const scheme = location.protocol === "https:" ? "wss" : "ws";
-    this.socket = new WebSocket(`${scheme}://${this.host}/ws`);
+    const [host, name] = this.address.split("/");
+    this.socket = new WebSocket(`${scheme}://${host}/ws${name ? `/${name}` : ""}`);
     this.socket.onmessage = (e) => this.receive(JSON.parse(e.data));
     this.socket.onclose = () => {
       if (this.closed) return;
@@ -220,10 +222,10 @@ function describe(e) {
 let fields = [];
 let shown = null;
 
-function addField(host) {
-  let field = fields.find((f) => f.host === host);
+function addField(address) {
+  let field = fields.find((f) => f.address === address);
   if (!field) {
-    field = new Field(host);
+    field = new Field(address);
     fields.push(field);
     document.getElementById("fields").append(field.root);
     document.getElementById("tabs").append(field.tab);
@@ -250,18 +252,19 @@ function removeField(field) {
 // The address keeps the list and the open tab, so a reload or a bookmark shows
 // the same thing.
 function remember() {
-  history.replaceState(null, "", `?fields=${fields.map((f) => f.host).join(",")}${shown ? `#${shown.host}` : ""}`);
+  history.replaceState(null, "", `?fields=${fields.map((f) => f.address).join(",")}${shown ? `#${shown.address}` : ""}`);
 }
 
 document.getElementById("add").onsubmit = (e) => {
   e.preventDefault();
-  show(addField(e.target.elements.host.value.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "")));
+  show(addField(e.target.elements.address.value.trim().replace(/^https?:\/\//, "").replace(/\/$/, "")));
   e.target.reset();
 };
 
 const listed = new URLSearchParams(location.search).get("fields");
-(listed ? listed.split(",") : [location.host]).forEach(addField);
-show(fields.find((f) => `#${f.host}` === location.hash) ?? fields[0]);
+const own = async () => (await (await fetch("fields")).json()).map((name) => `${location.host}/${name}`);
+(listed ? listed.split(",") : await own()).forEach(addField);
+show(fields.find((f) => `#${f.address}` === location.hash) ?? fields[0]);
 
 requestAnimationFrame(function frame(now) {
   for (const field of fields) field.draw(now);
