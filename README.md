@@ -84,9 +84,9 @@ docker build -f deploy/Dockerfile -t loop .
 docker run --rm -p 8080:8080 -v loop-data:/data -e LOOP_PASSWORD=... loop
 ```
 
-Fields are kept in `/data`. Without a volume there, edits are lost when the
-container is replaced. The container runs as `nobody`, which must be able to
-write to the volume.
+Fields are kept in `/data`, or in another directory if you set `LOOP_DIR`.
+Without a volume there, edits are lost when the container is replaced. The
+container runs as `nobody`, which must be able to write to the volume.
 
 Run a single instance: worlds live in memory, so a second instance would show
 different ones, and a restart begins them again.

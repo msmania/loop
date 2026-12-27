@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -22,7 +23,7 @@ import (
 func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "localhost:8080", "address to listen on")
-	dir := fs.String("dir", "data", "directory that keeps the fields")
+	dir := fs.String("dir", cmp.Or(os.Getenv("LOOP_DIR"), "data"), "directory that keeps the fields; LOOP_DIR sets the default")
 	seed := fs.Uint64("seed", 1, "seed of the first world; each reset adds one")
 	origins := fs.String("origins", "localhost:*,127.0.0.1:*", "pages on these hosts may connect, besides this server's own page")
 	fs.Parse(args)
