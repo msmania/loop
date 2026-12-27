@@ -157,6 +157,9 @@ func (w *World) ready(e *Entity) bool {
 
 // mate makes one child. Its energy comes from its parents, so none is created.
 func (w *World) mate(a, b *Entity) {
+	if len(w.Entities)+len(w.newborn) >= MaxAlive {
+		return
+	}
 	child := &Entity{
 		Parents:    [2]int{a.ID, b.ID},
 		Generation: max(a.Generation, b.Generation) + 1,

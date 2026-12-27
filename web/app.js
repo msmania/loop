@@ -1,11 +1,15 @@
 // Shows one or more fields. The page connects to the ones listed in
 // ?fields=host:port/name,host:port/name, or to all of the server it came from.
 // Without a name, it is the server's first field.
+// In the second case the page also follows changes to the server's fields, and
+// can make them if the server allows it.
 // Each has a tab. Fields in the background stay connected but are not drawn.
 
 const ACTIONS = ["wandering", "going for food", "going for a mate", "hunting", "fleeing"];
 const SPEEDS = [1, 5, 20, 50];
 const BEAT = 100; // ms between states, as in server.go
+
+import { openEditor } from "./editor.js";
 
 const el = (tag, text, className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
 
@@ -36,7 +40,9 @@ class Field {
       this.$(".speeds").append(b);
     }
     this.$("canvas").onclick = (e) => this.select(e);
-    setInterval(() => this.selected && this.send({ cmd: "inspect", id: this.selected }), 500);
+    this.$(".edit").hidden = !server?.editable;
+    this.$(".edit").onclick = () => this.info && edit(this.info.field, false);
+    this.timer = setInterval(() => this.selected && this.send({ cmd: "inspect", id: this.selected }), 500);
     this.connect();
   }
 
@@ -47,10 +53,19 @@ class Field {
     this.socket = new WebSocket(`${scheme}://${host}/ws${name ? `/${name}` : ""}`);
     this.socket.onmessage = (e) => this.receive(JSON.parse(e.data));
     this.socket.onclose = () => {
+      if (this.removed) return;
       this.status("not connected, retrying…");
       this.label("offline");
-      setTimeout(() => this.connect(), 2000);
+      setTimeout(() => this.removed || this.connect(), 2000);
     };
+  }
+
+  remove() {
+    this.removed = true;
+    clearInterval(this.timer);
+    this.socket.close();
+    this.root.remove();
+    this.tab.remove();
   }
 
   label(count) {
@@ -165,7 +180,7 @@ class Field {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, this.info.field.width, this.info.field.height);
 
-    const zone = this.info.field.spawnZone;
+    const zone = this.info.field.spawn_zone;
     ctx.strokeStyle = "#8b9bad66";
     ctx.lineWidth = 0.4;
     ctx.setLineDash([2, 2]);
@@ -209,22 +224,61 @@ function describe(e) {
 }
 
 const listed = new URLSearchParams(location.search).get("fields");
-const own = async () => (await (await fetch("fields")).json()).map((name) => `${location.host}/${name}`);
-const fields = (listed ? listed.split(",") : await own()).map((address) => new Field(address));
-for (const field of fields) {
-  document.getElementById("fields").append(field.root);
-  document.getElementById("tabs").append(field.tab);
+let server = null; // what this server says about its fields, unless others are listed
+let fields = [];
+let shown = null;
+
+const add = el("button", "+ Add field", "add");
+add.onclick = () => edit(shown?.info?.field ?? server.default, true);
+
+// setFields makes the page show exactly these, in this order.
+function setFields(addresses) {
+  for (const f of fields) if (!addresses.includes(f.address)) f.remove();
+  fields = addresses.map((a) => fields.find((f) => f.address === a) ?? new Field(a));
+  // Move nothing that is in place already: it would lose the focus.
+  fields.forEach((f, i) => {
+    const tabs = document.getElementById("tabs"), panels = document.getElementById("fields");
+    if (tabs.children[i] !== f.tab) tabs.insertBefore(f.tab, tabs.children[i] ?? null);
+    if (panels.children[i] !== f.root) panels.insertBefore(f.root, panels.children[i] ?? null);
+  });
+  document.getElementById("none").hidden = fields.length > 0;
+  if (!fields.includes(shown)) show(fields.find((f) => `#${f.address}` === location.hash) ?? fields[0]);
+}
+
+async function sync() {
+  const response = await fetch("fields");
+  if (!response.ok) throw new Error(response.statusText);
+  server = await response.json();
+  setFields(server.names.map((name) => `${location.host}/${name}`));
+  if (server.editable && !add.isConnected) document.getElementById("tabs").after(add);
+}
+
+// edit opens the form, and afterwards shows the field it saved.
+async function edit(config, isNew) {
+  const name = await openEditor(server, config, isNew);
+  if (!name) return;
+  await sync();
+  const saved = fields.find((f) => f.address === `${location.host}/${name}`);
+  if (saved) show(saved);
+}
+
+if (listed) {
+  setFields(listed.split(","));
+} else {
+  await sync();
+  // Notice fields that someone else added or deleted.
+  setInterval(() => document.hidden || sync().catch(() => {}), 5000);
 }
 
 function show(field) {
+  shown = field;
   for (const f of fields) {
     f.root.hidden = f !== field;
     f.tab.setAttribute("aria-selected", f === field);
   }
   // Keep the open tab in the address, so a reload or a bookmark shows it.
-  history.replaceState(null, "", `#${field.address}`);
+  if (field) history.replaceState(null, "", `#${field.address}`);
 }
-show(fields.find((f) => `#${f.address}` === location.hash) ?? fields[0]);
 
 requestAnimationFrame(function frame(now) {
   for (const field of fields) field.draw(now);

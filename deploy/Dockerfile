@@ -13,6 +13,8 @@ FROM alpine:3
 WORKDIR /app
 COPY --from=build /loop /usr/local/bin/loop
 COPY fields ./fields
+# Fields edited on the page are kept here. Mount a volume to keep them for good.
+RUN mkdir /data && chown nobody /data
 USER nobody
 EXPOSE 8080
-CMD ["sh", "-c", "exec loop serve -addr :8080 fields/*.yaml"]
+CMD ["sh", "-c", "exec loop serve -addr :8080 -dir /data fields/*.yaml"]
