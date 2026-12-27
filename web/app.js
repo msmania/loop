@@ -25,7 +25,6 @@ class Field {
 
     this.$(".play").onclick = () => this.send({ cmd: this.state?.paused ? "play" : "pause" });
     this.$(".reset").onclick = () => this.send({ cmd: "reset" });
-    this.$(".remove").onclick = () => removeField(this);
     this.$(".spawn").onsubmit = (e) => {
       e.preventDefault();
       const f = e.target.elements;
@@ -37,7 +36,7 @@ class Field {
       this.$(".speeds").append(b);
     }
     this.$("canvas").onclick = (e) => this.select(e);
-    this.inspector = setInterval(() => this.selected && this.send({ cmd: "inspect", id: this.selected }), 500);
+    setInterval(() => this.selected && this.send({ cmd: "inspect", id: this.selected }), 500);
     this.connect();
   }
 
@@ -48,20 +47,10 @@ class Field {
     this.socket = new WebSocket(`${scheme}://${host}/ws${name ? `/${name}` : ""}`);
     this.socket.onmessage = (e) => this.receive(JSON.parse(e.data));
     this.socket.onclose = () => {
-      if (this.closed) return;
       this.status("not connected, retrying…");
       this.label("offline");
-      this.retry = setTimeout(() => this.connect(), 2000);
+      setTimeout(() => this.connect(), 2000);
     };
-  }
-
-  close() {
-    this.closed = true;
-    clearInterval(this.inspector);
-    clearTimeout(this.retry);
-    this.socket.close();
-    this.root.remove();
-    this.tab.remove();
   }
 
   label(count) {
@@ -108,7 +97,7 @@ class Field {
     this.status(`tick ${state.tick.toLocaleString()}${alive ? "" : " · extinct, spawn some to restart"}`);
     this.$(".play").textContent = state.paused ? "Play" : "Pause";
     [...this.$(".speeds").children].forEach((b, i) => b.classList.toggle("on", SPEEDS[i] === state.speed));
-    const rows = [["Alive", alive], ["Generation", state.generation], ["Births", state.births]];
+    const rows = [["Alive", alive], ["Generation, alive and highest", state.generation], ["Births", state.births]];
     for (const cause of ["starved", "killed", "old age"]) rows.push([`Deaths, ${cause}`, state.deaths[cause] ?? 0]);
     this.$(".stats").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", k), el("dd", v.toLocaleString())]));
     if (alive) this.showGenes(this.$(".mean"), state.meanTraits, state.meanGenome);
@@ -219,51 +208,22 @@ function describe(e) {
   }
 }
 
-let fields = [];
-let shown = null;
-
-function addField(address) {
-  let field = fields.find((f) => f.address === address);
-  if (!field) {
-    field = new Field(address);
-    fields.push(field);
-    document.getElementById("fields").append(field.root);
-    document.getElementById("tabs").append(field.tab);
-  }
-  return field;
+const listed = new URLSearchParams(location.search).get("fields");
+const own = async () => (await (await fetch("fields")).json()).map((name) => `${location.host}/${name}`);
+const fields = (listed ? listed.split(",") : await own()).map((address) => new Field(address));
+for (const field of fields) {
+  document.getElementById("fields").append(field.root);
+  document.getElementById("tabs").append(field.tab);
 }
 
 function show(field) {
-  shown = field;
   for (const f of fields) {
     f.root.hidden = f !== field;
     f.tab.setAttribute("aria-selected", f === field);
   }
-  remember();
+  // Keep the open tab in the address, so a reload or a bookmark shows it.
+  history.replaceState(null, "", `#${field.address}`);
 }
-
-function removeField(field) {
-  const i = fields.indexOf(field);
-  field.close();
-  fields.splice(i, 1);
-  show(fields[i] ?? fields[i - 1]);
-}
-
-// The address keeps the list and the open tab, so a reload or a bookmark shows
-// the same thing.
-function remember() {
-  history.replaceState(null, "", `?fields=${fields.map((f) => f.address).join(",")}${shown ? `#${shown.address}` : ""}`);
-}
-
-document.getElementById("add").onsubmit = (e) => {
-  e.preventDefault();
-  show(addField(e.target.elements.address.value.trim().replace(/^https?:\/\//, "").replace(/\/$/, "")));
-  e.target.reset();
-};
-
-const listed = new URLSearchParams(location.search).get("fields");
-const own = async () => (await (await fetch("fields")).json()).map((name) => `${location.host}/${name}`);
-(listed ? listed.split(",") : await own()).forEach(addField);
 show(fields.find((f) => `#${f.address}` === location.hash) ?? fields[0]);
 
 requestAnimationFrame(function frame(now) {

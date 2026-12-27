@@ -15,8 +15,8 @@ make serve                         # every field, on port 8080
 make serve FIELD=desert PORT=8081  # only one
 ```
 
-Open <http://localhost:8080>. Each field has a tab, and the page can add fields
-from other servers.
+Open <http://localhost:8080>. Each field has a tab. To show fields from other
+servers too, list them all: `?fields=localhost:8080/meadow,localhost:8081/desert`.
 There is no login: anyone who can reach a server can control it.
 
 ```sh

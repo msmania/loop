@@ -15,13 +15,7 @@
     <li>faint = hungry</li>
   </ul>
 </header>
-<nav>
-  <div id="tabs" role="tablist" aria-label="Fields"></div>
-  <form id="add">
-    <input name="address" placeholder="localhost:8081/desert" aria-label="Address of another field" required>
-    <button>Add field</button>
-  </form>
-</nav>
+<div id="tabs" role="tablist" aria-label="Fields"></div>
 <main id="fields"></main>
 
 <template id="field">
@@ -29,7 +23,6 @@
     <div class="view">
       <div class="bar">
         <h2></h2><span class="status"></span>
-        <button class="remove" title="Remove this field from the page">Remove</button>
       </div>
       <canvas></canvas>
       <div class="bar">
