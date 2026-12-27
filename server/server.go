@@ -12,7 +12,6 @@ import (
 	"github.com/coder/websocket/wsjson"
 
 	"github.com/msmania/loop/genome"
-	"github.com/msmania/loop/web"
 	"github.com/msmania/loop/world"
 )
 
@@ -20,17 +19,19 @@ const (
 	beat      = 100 * time.Millisecond // how often the field is sent to browsers
 	stepsBeat = 2                      // ticks per beat at speed 1
 	maxSpeed  = 50
-	maxSpawn  = 100  // entities in one spawn command
-	maxAlive  = 2000 // no spawning above this
+	maxSpawn  = 100 // entities in one spawn command
 )
 
-// Server owns a world. Only the goroutine in Run touches the fields below
-// calls; everyone else sends a function to it.
+// Server owns a world. Only the goroutine in run touches config and the
+// fields below it; everyone else sends a function to it.
 type Server struct {
-	config  world.Config
+	name    string
 	origins []string
 	calls   chan func()
+	ctx     context.Context // ends when the field stops
+	stop    context.CancelFunc
 
+	config  world.Config
 	world   *world.World
 	seed    uint64
 	paused  bool
@@ -39,12 +40,32 @@ type Server struct {
 	clients map[chan any]bool
 }
 
-// New prepares a server. Pages from origins, given as host patterns, may
-// connect to it in addition to its own page.
-func New(c world.Config, seed uint64, origins []string) *Server {
-	s := &Server{config: c, origins: origins, calls: make(chan func()), seed: seed, speed: 1, clients: map[chan any]bool{}}
+// start runs a field until its stop is called. Pages from origins, given as
+// host patterns, may connect to it in addition to its own page.
+func start(c world.Config, seed uint64, origins []string) *Server {
+	s := &Server{name: c.Name, config: c, origins: origins, calls: make(chan func()), seed: seed, speed: 1, clients: map[chan any]bool{}}
+	s.ctx, s.stop = context.WithCancel(context.Background())
 	s.reset()
+	go s.run()
 	return s
+}
+
+// configure starts the field again with new settings, for everyone watching.
+func (s *Server) configure(c world.Config) {
+	s.call(s.ctx, func() {
+		s.config = c
+		s.reset()
+		for out := range s.clients {
+			// This must arrive, so make room by dropping old states.
+			for len(out) > 0 {
+				select {
+				case <-out:
+				default:
+				}
+			}
+			send(out, s.hello())
+		}
+	})
 }
 
 func (s *Server) reset() {
@@ -54,13 +75,12 @@ func (s *Server) reset() {
 	s.world.Spawn(s.config.Population, nil)
 }
 
-// Run simulates until ctx ends.
-func (s *Server) Run(ctx context.Context) {
+func (s *Server) run() {
 	ticker := time.NewTicker(beat)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-ctx.Done():
+		case <-s.ctx.Done():
 			return
 		case f := <-s.calls:
 			f()
@@ -72,24 +92,6 @@ func (s *Server) Run(ctx context.Context) {
 			s.broadcast()
 		}
 	}
-}
-
-// Handler serves the page, the names of the fields, and a stream for each. The
-// first field is also at /ws, so that a host alone is enough to find it.
-func Handler(servers []*Server) http.Handler {
-	mux := http.NewServeMux()
-	names := make([]string, len(servers))
-	for i, s := range servers {
-		names[i] = s.config.Name
-		mux.HandleFunc("GET /ws/"+s.config.Name, s.serveSocket)
-	}
-	mux.HandleFunc("GET /ws", servers[0].serveSocket)
-	mux.HandleFunc("GET /fields", func(rw http.ResponseWriter, r *http.Request) {
-		rw.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(rw).Encode(names)
-	})
-	mux.Handle("GET /", http.FileServerFS(web.Files))
-	return mux
 }
 
 // command is a message from a browser.
@@ -109,6 +111,7 @@ func (s *Server) serveSocket(rw http.ResponseWriter, r *http.Request) {
 	defer conn.CloseNow()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	defer context.AfterFunc(s.ctx, cancel)()
 
 	out := make(chan any, 8)
 	if !s.call(ctx, func() { out <- s.hello(); s.clients[out] = true }) {
@@ -145,12 +148,14 @@ func (s *Server) serveSocket(rw http.ResponseWriter, r *http.Request) {
 }
 
 // call runs f in the goroutine that owns the world. It reports false if ctx
-// ended first.
+// ended or the field stopped first.
 func (s *Server) call(ctx context.Context, f func()) bool {
 	select {
 	case s.calls <- f:
 		return true
 	case <-ctx.Done():
+		return false
+	case <-s.ctx.Done():
 		return false
 	}
 }
@@ -176,7 +181,7 @@ func (s *Server) apply(c command, out chan any) {
 			}
 			g = &parsed
 		}
-		s.world.Spawn(max(min(c.Count, maxSpawn, maxAlive-len(s.world.Entities)), 0), g)
+		s.world.Spawn(max(min(c.Count, maxSpawn, world.MaxAlive-len(s.world.Entities)), 0), g)
 	case "inspect":
 		send(out, s.inspect(c.ID))
 	}
@@ -191,7 +196,7 @@ func send(out chan any, msg any) {
 }
 
 func (s *Server) hello() any {
-	return map[string]any{"type": "hello", "field": s.config, "genes": genome.Genes, "patches": s.config.Food.Patches}
+	return map[string]any{"type": "hello", "field": s.config, "genes": genome.Genes}
 }
 
 func (s *Server) broadcast() {

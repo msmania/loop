@@ -9,6 +9,10 @@ import (
 	"github.com/msmania/loop/genome"
 )
 
+// MaxAlive stops births in a field that grows without end, which its settings
+// can cause. Fields with a balance stay far below it.
+const MaxAlive = 2000
+
 // Action is what an entity decided to do in the last tick.
 type Action int
 

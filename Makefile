@@ -1,14 +1,13 @@
-FIELD ?= *
-PORT  ?= 8080
+PORT ?= 8080
 
 .PHONY: build serve test clean
 
 build:
 	go build -o build/loop .
 
-# Every field, or only one: make serve FIELD=desert PORT=8081
+# Fields are kept in data/, which starts as a copy of fields/.
 serve: build
-	./build/loop serve -addr localhost:$(PORT) fields/$(FIELD).yaml
+	./build/loop serve -addr localhost:$(PORT) fields/*.yaml
 
 test:
 	go vet ./...

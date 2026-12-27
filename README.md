@@ -11,13 +11,22 @@ Named after the novel [ループ](https://ja.wikipedia.org/wiki/ループ_(鈴�
 Needs Go 1.26 or later.
 
 ```sh
-make serve                         # every field, on port 8080
-make serve FIELD=desert PORT=8081  # only one
+make serve            # on port 8080
+make serve PORT=8081
 ```
 
 Open <http://localhost:8080>. Each field has a tab. To show fields from other
 servers too, list them all: `?fields=localhost:8080/meadow,localhost:8081/desert`.
-There is no login: anyone who can reach a server can control it.
+
+**Fields** are added, changed and deleted on the page. A new field starts with
+the settings of the one you are looking at. Saving a change restarts that field.
+They are kept as one file each in `data/`, which `loop run` can read too. When
+`data/` has no fields, the server starts with a copy of `fields/`.
+
+On an address other computers can reach, fields can only be edited if the
+environment variable `LOOP_PASSWORD` is set, and only with that password. Behind
+a proxy, set it even if the server itself listens on localhost. The other
+controls, such as pause, reset and spawn, never need a password.
 
 ```sh
 make build
@@ -48,8 +57,8 @@ recombined strand from each parent, with a few small mutations.
 
 A child's energy comes out of its parents, so food is the only source.
 
-**Field** (`fields/*.yaml`). Only the values that differ from `Default` in
-`world/config.go`. The same field and seed always give the same history.
+**Field** (`world/config.go`). A field file needs only the values that differ
+from `Default`; `Settings` has the limits. The same field and seed always give the same history.
 
 **Server** (`server/`). Fields on one server share an address and nothing else:
 each has its own world, clock and goroutine.
@@ -67,16 +76,20 @@ each has its own world, clock and goroutine.
 ## Deploy
 
 Every push to `main` publishes `ghcr.io/msmania/loop` for amd64 and arm64,
-tagged `latest` and `sha-<commit>`. The container serves every field on port
+tagged `latest` and `sha-<commit>`. The container serves its fields on port
 8080 over plain HTTP. To build and run it here:
 
 ```sh
 docker build -f deploy/Dockerfile -t loop .
-docker run --rm -p 8080:8080 loop
+docker run --rm -p 8080:8080 -v loop-data:/data -e LOOP_PASSWORD=... loop
 ```
 
+Fields are kept in `/data`, or in another directory if you set `LOOP_DIR`.
+Without a volume there, edits are lost when the container is replaced. The
+container runs as `nobody`, which must be able to write to the volume.
+
 Run a single instance: worlds live in memory, so a second instance would show
-different ones, and a restart begins again.
+different ones, and a restart begins them again.
 
 ## License
 

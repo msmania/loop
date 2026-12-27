@@ -77,6 +77,26 @@ func TestStepKeepsTheBooks(t *testing.T) {
 	}
 }
 
+// Anyone who may edit fields can enter settings like these. They must not take
+// the server down.
+func TestGenerousFieldStaysBounded(t *testing.T) {
+	c := Default()
+	c.Food.Max, c.Food.PerTick, c.Food.Energy = 5000, 1000, 10000
+	c.Cost.Base, c.Cost.Size, c.Cost.Vision, c.Cost.Move = 0, 0, 0, 0
+	c.Mating.Age, c.Mating.Cooldown, c.Fight.Damage = 0, 0, 0
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	w := New(c, 1)
+	w.Spawn(c.Population, nil)
+	for range 100 {
+		w.Step()
+	}
+	if n := len(w.Entities); n != MaxAlive {
+		t.Errorf("%d alive, want the limit of %d", n, MaxAlive)
+	}
+}
+
 func TestMatingCreatesNoEnergy(t *testing.T) {
 	w := New(Default(), 1)
 	w.Spawn(2, nil)
