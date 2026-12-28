@@ -88,7 +88,7 @@ type decision struct {
 }
 
 // decide is the brain. Everything the entity sees gives it an urge, which is a
-// gene times how close the thing is. The strongest urge wins.
+// trait times how close the thing is. The strongest urge wins.
 func (w *World) decide(e *Entity) decision {
 	var best decision // Wander, if nothing in sight matters
 	t := &e.Traits

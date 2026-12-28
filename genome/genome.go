@@ -1,149 +1,164 @@
-// Package genome defines the genes of an entity and how they are inherited.
+// Package genome defines the genome of an entity, how it is inherited and how
+// it is translated into traits.
 //
-// An entity has two strands, one from each parent. A strand holds one byte per
-// gene. A trait is the average of the two strands, scaled to the gene's range.
+// An entity has two strands of DNA, one from each parent. A strand is a
+// sequence of the letters A, C, G and T, of any length up to MaxLen. No
+// position in it stands for a trait: see express.go for how it is read.
 package genome
 
 import (
-	"encoding/hex"
+	"bytes"
+	"errors"
 	"fmt"
-	"math"
 	"math/rand/v2"
+	"strings"
 )
-
-// The genes, in strand order. Ranges are the same in every field, so that a
-// genome means the same thing wherever it lives.
-const (
-	// Body. Each of these costs energy.
-	Size = iota
-	Speed
-	Vision
-	// Behaviour. Weights that decide what an entity does next.
-	FoodPull
-	MatePull
-	Aggression
-	Fear
-	MateEnergy
-
-	Count
-)
-
-// Info describes a gene.
-type Info struct {
-	Name string  `json:"name"`
-	Min  float64 `json:"min"`
-	Max  float64 `json:"max"`
-	Help string  `json:"help"`
-}
-
-// Genes is the table of all genes, indexed by the constants above.
-var Genes = [Count]Info{
-	Size:       {"size", 0.5, 2, "wins fights and stores more energy"},
-	Speed:      {"speed", 0.2, 2, "distance per tick"},
-	Vision:     {"vision", 2, 20, "how far it can see"},
-	FoodPull:   {"food pull", 0, 1, "urge to go to food when hungry"},
-	MatePull:   {"mate pull", 0, 1, "urge to go to a mate when ready"},
-	Aggression: {"aggression", 0, 1, "urge to hunt smaller entities when hungry"},
-	Fear:       {"fear", 0, 1, "urge to flee from larger entities"},
-	MateEnergy: {"mate energy", 0.3, 0.95, "how full it must be before it mates"},
-}
 
 const (
-	switchProb   = 0.3  // chance per gene that a gamete switches source strand
-	mutationProb = 0.05 // chance per gene that a gamete's gene mutates
-	mutationStep = 20   // standard deviation of a mutation, in byte units
+	letters = "ACGT"
+
+	founderLen = 600  // letters in a strand of a random genome
+	MaxLen     = 2000 // a gamete is cut off here
+
+	crossoverRate = 1.0 / 300 // chance per letter that a gamete switches source strand
+	anchorLen     = 12        // letters that must match for strands to line up
+
+	// Chances of a mutation. The first two are per letter, the last per gamete.
+	substitutionRate = 0.002
+	indelRate        = 0.0002 // 1 to maxIndel letters are added or lost
+	maxIndel         = 3
+	segmentRate      = 0.02 // up to maxSegment letters are doubled or lost
+	maxSegment       = 150
 )
 
-// Strand is one copy of every gene.
-type Strand [Count]byte
+// Strand is a sequence of the letters A, C, G and T.
+type Strand string
 
 // Genome is the pair of strands of an entity.
 type Genome [2]Strand
 
-// Traits are the expressed values of every gene.
-type Traits [Count]float64
-
-// Random returns a genome with every gene chosen uniformly.
+// Random returns a genome of two unrelated random strands.
 func Random(rng *rand.Rand) Genome {
-	var g Genome
-	for s := range g {
-		for i := range g[s] {
-			g[s][i] = byte(rng.IntN(256))
-		}
-	}
-	return g
+	return Genome{Strand(randomLetters(rng, founderLen)), Strand(randomLetters(rng, founderLen))}
 }
 
-// Traits expresses the genome.
-func (g Genome) Traits() Traits {
-	var t Traits
-	for i, info := range Genes {
-		mean := (float64(g[0][i]) + float64(g[1][i])) / 2 / 255
-		t[i] = info.Min + mean*(info.Max-info.Min)
+func randomLetters(rng *rand.Rand, n int) []byte {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = letters[rng.IntN(4)]
 	}
-	return t
+	return b
 }
 
 // Gamete recombines the two strands into the one a child inherits.
 func (g Genome) Gamete(rng *rand.Rand, mutate bool) Strand {
-	var out Strand
+	out := g.recombine(rng)
+	if mutate {
+		out = mutated(out, rng)
+	}
+	return Strand(out[:min(len(out), MaxLen)])
+}
+
+// recombine copies one strand and now and then continues on the other one.
+func (g Genome) recombine(rng *rand.Rand) []byte {
 	src := rng.IntN(2)
-	for i := range out {
-		if i > 0 && rng.Float64() < switchProb {
-			src = 1 - src
+	out := make([]byte, 0, len(g[src])+maxSegment)
+	for i := 0; i < len(g[src]) && len(out) < MaxLen; i++ {
+		if rng.Float64() < crossoverRate {
+			if j := lineUp(g[src], g[1-src], i); j >= 0 {
+				i, src = j, 1-src
+			}
 		}
-		out[i] = g[src][i]
-		if mutate && rng.Float64() < mutationProb {
-			v := float64(out[i]) + rng.NormFloat64()*mutationStep
-			out[i] = byte(math.Round(min(max(v, 0), 255)))
+		out = append(out, g[src][i])
+	}
+	return out
+}
+
+// lineUp finds the place in b that corresponds to a[i], or -1 if that is not
+// clear. Letters added or lost have shifted related strands, so it looks for
+// the same sequence, which must occur once in each. Strands with nothing in
+// common, such as those of random genomes, can switch at the same position.
+//
+// This must be as likely from a to b as from b to a at every place. Otherwise
+// genomes shrink or grow over the generations without any selection.
+func lineUp(a, b Strand, i int) int {
+	if i+anchorLen > len(a) {
+		return -1
+	}
+	anchor := a[i : i+anchorLen]
+	if j := find(b, anchor); j >= 0 {
+		if find(b[j+1:], anchor) >= 0 || find(a, anchor) != i || find(a[i+1:], anchor) >= 0 {
+			return -1
+		}
+		return j
+	}
+	if i+anchorLen > len(b) {
+		return -1
+	}
+	for at := 0; at+anchorLen <= len(a); at += 2 * anchorLen {
+		if find(b, a[at:at+anchorLen]) >= 0 {
+			return -1
+		}
+	}
+	return i
+}
+
+func find(s, part Strand) int { return strings.Index(string(s), string(part)) }
+
+func mutated(s []byte, rng *rand.Rand) []byte {
+	out := make([]byte, 0, len(s)+maxSegment)
+	for i := 0; i < len(s); i++ {
+		switch r := rng.Float64(); {
+		case r < substitutionRate:
+			// One of the three other letters.
+			out = append(out, letters[(strings.IndexByte(letters, s[i])+1+rng.IntN(3))%4])
+		case r < substitutionRate+indelRate/2:
+			out = append(out, s[i])
+			out = append(out, randomLetters(rng, 1+rng.IntN(maxIndel))...)
+		case r < substitutionRate+indelRate:
+			i += rng.IntN(maxIndel) // and the letter itself
+		default:
+			out = append(out, s[i])
+		}
+	}
+	if len(out) > 0 && rng.Float64() < segmentRate {
+		from := rng.IntN(len(out))
+		to := min(from+1+rng.IntN(maxSegment), len(out))
+		if rng.IntN(2) == 0 {
+			out = append(out[:from], out[to:]...)
+		} else {
+			out = bytes.Join([][]byte{out[:to], out[from:]}, nil)
 		}
 	}
 	return out
 }
 
-// Mean returns the genome whose two strands are both the average of gs.
-func Mean(gs []Genome) Genome {
-	var out Genome
-	if len(gs) == 0 {
-		return out
-	}
-	for i := range Count {
-		sum := 0
-		for _, g := range gs {
-			sum += int(g[0][i]) + int(g[1][i])
-		}
-		v := byte(math.Round(float64(sum) / float64(2*len(gs))))
-		out[0][i], out[1][i] = v, v
-	}
-	return out
-}
-
-// String writes the genome as hex, two digits per gene and one strand after
-// the other. If the strands are equal it writes only one.
+// String writes the strands with a slash between them, or only one if they
+// are equal.
 func (g Genome) String() string {
-	a := hex.EncodeToString(g[0][:])
 	if g[0] == g[1] {
-		return a
+		return string(g[0])
 	}
-	return a + hex.EncodeToString(g[1][:])
+	return string(g[0]) + "/" + string(g[1])
 }
 
-// Parse reads what String writes.
+// Parse reads what String writes, in upper or lower case.
 func Parse(s string) (Genome, error) {
-	var g Genome
-	b, err := hex.DecodeString(s)
-	if err != nil {
-		return g, fmt.Errorf("genome %q is not hex", s)
+	s = strings.ToUpper(strings.TrimSpace(s))
+	if s == "" {
+		return Genome{}, errors.New("genome is empty")
 	}
-	switch len(b) {
-	case Count:
-		copy(g[0][:], b)
-		copy(g[1][:], b)
-	case 2 * Count:
-		copy(g[0][:], b[:Count])
-		copy(g[1][:], b[Count:])
-	default:
-		return g, fmt.Errorf("genome must have %d or %d hex digits, got %d", 2*Count, 4*Count, len(s))
+	a, b, two := strings.Cut(s, "/")
+	if !two {
+		b = a
 	}
-	return g, nil
+	for _, strand := range []string{a, b} {
+		if len(strand) > MaxLen {
+			return Genome{}, fmt.Errorf("a strand can have %d letters, not %d", MaxLen, len(strand))
+		}
+		if strings.Trim(strand, letters) != "" {
+			return Genome{}, errors.New("a genome is written in the letters A, C, G and T, with a / between its two strands")
+		}
+	}
+	return Genome{Strand(a), Strand(b)}, nil
 }

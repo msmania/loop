@@ -41,6 +41,10 @@ class Field {
       b.onclick = () => this.send({ cmd: "speed", speed });
       this.$(".speeds").append(b);
     }
+    this.$(".typical").onclick = () => {
+      this.selected = this.state.typical;
+      this.send({ cmd: "inspect", id: this.selected });
+    };
     this.$("canvas").onclick = (e) => this.select(e);
     this.$(".edit").hidden = !server?.editable;
     this.$(".edit").onclick = () => this.info && edit(this.info.field, false);
@@ -133,23 +137,52 @@ class Field {
     const rows = [["Alive", alive], ["Generation, alive and highest", state.generation], ["Births", state.births]];
     for (const cause of ["starved", "killed", "old age"]) rows.push([`Deaths, ${cause}`, state.deaths[cause] ?? 0]);
     this.$(".stats").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", k), el("dd", v.toLocaleString())]));
-    if (alive) this.showGenes(this.$(".mean"), state.meanTraits, state.meanGenome);
+    if (alive) this.showTraits(this.$(".mean"), state.meanTraits);
+    this.$(".typical").hidden = !alive;
+    this.$(".typical").textContent = `Most typical: #${state.typical}`;
     this.showEvents(state.events ?? []);
   }
 
-  showGenes(box, traits, genome) {
-    if (box.dataset.genome === genome) return; // leave a text selection alone
-    box.dataset.genome = genome;
-    const rows = this.info.genes.map((gene, i) => {
-      const row = el("div", "", "gene");
+  showTraits(box, traits) {
+    box.replaceChildren(...this.info.traits.map((trait, i) => {
+      const row = el("div", "", "trait");
       const track = el("div", ""), fill = el("i", "");
-      fill.style.width = `${(100 * (traits[i] - gene.min)) / (gene.max - gene.min)}%`;
+      fill.style.width = `${(100 * (traits[i] - trait.min)) / (trait.max - trait.min)}%`;
       track.append(fill);
-      row.title = gene.help;
-      row.append(el("span", gene.name), track, el("b", traits[i].toFixed(2)));
+      row.title = trait.help;
+      row.append(el("span", trait.name), track, el("b", traits[i].toFixed(2)));
       return row;
+    }));
+  }
+
+  // Draws both strands to scale: genes as blocks, their introns as gaps.
+  showGenome(box, genome, genes) {
+    const strands = genome.split("/");
+    const longest = Math.max(...strands.map((s) => s.length), 1);
+    const place = (tag, from, to) => {
+      const part = el(tag, "");
+      part.style.left = `${(100 * from) / longest}%`;
+      part.style.width = `${(100 * (to - from)) / longest}%`;
+      return part;
+    };
+    const maps = genes.map((list, n) => {
+      const text = strands[n] ?? strands[0];
+      const map = el("div", "", "strand");
+      map.append(place("s", 0, text.length));
+      for (const gene of list ?? []) {
+        const effects = gene.effect.flatMap((v, i) => (v ? `${this.info.traits[i].name} ${v > 0 ? "+" : "−"}${Math.abs(v)}` : []));
+        const block = place("b", gene.start, gene.end);
+        block.title = `Gene of ${gene.end - gene.start} letters: ${effects.join(", ") || "no effect"}`;
+        map.append(block);
+        for (const [from, to] of gene.introns) {
+          const gap = place("i", from, to);
+          gap.title = `Intron of ${to - from} letters, cut out`;
+          map.append(gap);
+        }
+      }
+      return map;
     });
-    box.replaceChildren(...rows, el("code", genome));
+    box.replaceChildren(...maps, el("code", genome));
   }
 
   showEntity(e) {
@@ -159,12 +192,16 @@ class Field {
       box.textContent = `#${e.id} has died.`;
       return;
     }
-    if (!box.querySelector(".genes")) box.replaceChildren(el("p", "", "facts"), el("div", "", "genes"));
+    const isNew = !box.querySelector(".facts") || box.dataset.id !== String(e.id);
+    if (isNew) box.replaceChildren(el("p", "", "facts"), el("div", "", "traits"), el("div", "", "genome"));
+    box.dataset.id = e.id;
     const from = e.parents[0] ? `child of #${e.parents[0]} and #${e.parents[1]}` : "spawned";
     box.querySelector(".facts").textContent =
       `#${e.id}, ${ACTIONS[e.action]}. Energy ${Math.round(e.energy)} of ${Math.round(e.capacity)}, age ${e.age}, ` +
       `generation ${e.generation}, ${from}, ${e.children} ${e.children === 1 ? "child" : "children"}.`;
-    this.showGenes(box.querySelector(".genes"), e.traits, e.genome);
+    if (!isNew) return; // the rest never changes; leave a text selection alone
+    this.showTraits(box.querySelector(".traits"), e.traits);
+    this.showGenome(box.querySelector(".genome"), e.genome, e.genes);
   }
 
   showEvents(events) {

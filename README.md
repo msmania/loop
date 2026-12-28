@@ -45,21 +45,26 @@ make build
 ./build/loop run fields/*.yaml
 
 # Do copies of one genome survive everywhere? No mutation in this mode.
-./build/loop run -genome dcf7bf91796d7f5c fields/*.yaml
+./build/loop run -typical fields/meadow.yaml         # prints a genome that evolved
+./build/loop run -genome genome.txt fields/*.yaml    # a file, or the letters
 ```
 
 ## How it works
 
-**Genome** (`genome/`). Two strands, one from each parent, with one byte per
-gene. A trait is the average of the two. There are no sexes. A child gets one
-recombined strand from each parent, with a few small mutations.
+**Genome** (`genome/`). Two strands of the letters A, C, G and T, one from each
+parent. No position stands for a trait. Genes are found by their start and stop
+signals, introns are cut out of them, and what is left is translated into steps
+that push traits up or down. So a gene can affect several traits, a trait
+depends on several genes, and most of a strand can change without any effect.
+There are no sexes. A child gets one recombined strand from each parent, with a
+few mutations. [From genome to traits](docs/genome.md) has the details.
 
 - Body, paid for in energy: size, speed, vision
 - Behaviour: food pull, mate pull, aggression, fear, mate energy
 
 **One tick of an entity** (`world/step.go`)
 
-1. Decide. Everything in sight gives an urge: a gene times how close the thing
+1. Decide. Everything in sight gives an urge: a trait times how close the thing
    is. Hunger also scales food and hunting. The strongest urge wins; with none,
    it wanders.
 2. Move, then eat, mate or fight if the target is in reach.
@@ -77,7 +82,7 @@ each has its own world, clock and goroutine.
 
 **Code**
 
-- `genome/`: genes, inheritance, hex format
+- `genome/`: inheritance, and translation into traits
 - `world/`: the simulation; knows nothing about servers
 - `server/`: runs worlds in real time and streams them over WebSockets
 - `web/`: the page, plain JavaScript with no build step

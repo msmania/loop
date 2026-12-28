@@ -140,13 +140,15 @@ func (w *World) Capacity(e *Entity) float64 {
 	return w.Config.Life.Capacity * e.Traits[genome.Size]
 }
 
-// MeanGenome is the average genome of the living.
-func (w *World) MeanGenome() genome.Genome {
-	gs := make([]genome.Genome, len(w.Entities))
+// Mean is the average of the traits of the living, and the entity most like
+// it. There must be at least one.
+func (w *World) Mean() (genome.Traits, *Entity) {
+	ts := make([]genome.Traits, len(w.Entities))
 	for i, e := range w.Entities {
-		gs[i] = e.Genome
+		ts[i] = e.Traits
 	}
-	return genome.Mean(gs)
+	mean, typical := genome.Mean(ts)
+	return mean, w.Entities[typical]
 }
 
 // enter sets up the parts common to spawned and born entities.

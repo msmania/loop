@@ -147,23 +147,20 @@ func TestDecide(t *testing.T) {
 	c.Food.Max = 0
 	// Two entities 2 apart; the first is half full and too young to mate.
 	for name, tc := range map[string]struct {
-		mySize, otherSize, aggression, fear byte
+		mySize, otherSize, aggression, fear float64
 		want                                Action
 	}{
-		"hunts a smaller one":            {200, 50, 255, 255, Hunt},
-		"flees a larger one":             {50, 200, 255, 255, Flee},
-		"ignores a larger one if brave":  {50, 200, 255, 0, Wander},
-		"ignores a smaller one if tame":  {200, 50, 0, 255, Wander},
-		"does not hunt one of same size": {100, 100, 255, 255, Wander},
+		"hunts a smaller one":            {1.5, 0.8, 1, 1, Hunt},
+		"flees a larger one":             {0.8, 1.5, 1, 1, Flee},
+		"ignores a larger one if brave":  {0.8, 1.5, 1, 0, Wander},
+		"ignores a smaller one if tame":  {1.5, 0.8, 0, 1, Wander},
+		"does not hunt one of same size": {1, 1, 1, 1, Wander},
 	} {
 		w := New(c, 1)
 		w.Spawn(2, nil)
 		me, other := w.Entities[0], w.Entities[1]
-		var s genome.Strand
-		s[genome.Vision], s[genome.Aggression], s[genome.Fear], s[genome.Size] = 255, tc.aggression, tc.fear, tc.mySize
-		me.Traits = genome.Genome{s, s}.Traits()
-		s[genome.Size] = tc.otherSize
-		other.Traits = genome.Genome{s, s}.Traits()
+		me.Traits = genome.Traits{genome.Size: tc.mySize, genome.Vision: 20, genome.Aggression: tc.aggression, genome.Fear: tc.fear}
+		other.Traits = genome.Traits{genome.Size: tc.otherSize}
 		me.Energy = w.Capacity(me) / 2
 		me.X, me.Y, other.X, other.Y = 100, 100, 102, 100
 		for i, e := range w.Entities {
