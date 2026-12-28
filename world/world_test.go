@@ -1,6 +1,7 @@
 package world
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -47,6 +48,38 @@ func TestSameSeedGivesSameHistory(t *testing.T) {
 	eb, b := history()
 	if !reflect.DeepEqual(ea, eb) || !reflect.DeepEqual(a.Entities, b.Entities) {
 		t.Error("two runs with the same seed differ")
+	}
+}
+
+func TestRestoredWorldHasTheSameFuture(t *testing.T) {
+	a := New(Default(), 7)
+	a.Spawn(200, nil)
+	for range 300 {
+		a.Step()
+	}
+	data, err := json.Marshal(a.Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s Snapshot
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Restore(Default(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 300 {
+		a.Step()
+		b.Step()
+	}
+	if !reflect.DeepEqual(a.Snapshot(), b.Snapshot()) {
+		t.Error("the restored world took another course")
+	}
+	other := Default()
+	other.Food.Energy++
+	if _, err := Restore(other, s); err == nil {
+		t.Error("continued a snapshot with other settings")
 	}
 }
 

@@ -135,13 +135,18 @@ func Load(path string) (Config, error) {
 	return c, nil
 }
 
-// Save writes a field file that Load can read. A crash leaves the old file or
-// the new one, never half of it.
+// Save writes a field file that Load can read.
 func (c Config) Save(path string) error {
 	data, err := yaml.Marshal(c)
 	if err != nil {
 		return err
 	}
+	return WriteFile(path, data)
+}
+
+// WriteFile replaces a file. A crash leaves the old file or the new one, never
+// half of it.
+func WriteFile(path string, data []byte) error {
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err

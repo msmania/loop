@@ -34,6 +34,8 @@ class Field {
       const f = e.target.elements;
       this.send({ cmd: "spawn", count: f.count.valueAsNumber, genome: f.genome.value.trim() });
     };
+    this.$(".import").onclick = () => this.$(".file").click();
+    this.$(".file").onchange = (e) => this.import(e.target);
     for (const speed of SPEEDS) {
       const b = el("button", `${speed}×`);
       b.onclick = () => this.send({ cmd: "speed", speed });
@@ -79,12 +81,28 @@ class Field {
     if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(command));
   }
 
+  // The exported file says much more, but only genomes mean the same everywhere.
+  async import(input) {
+    const file = input.files[0];
+    input.value = ""; // so that the same file can be chosen again
+    if (!file) return;
+    let genomes;
+    try {
+      genomes = JSON.parse(await file.text()).entities.map((e) => String(e.genome));
+    } catch {
+      alert(`${file.name} is not an exported field.`);
+      return;
+    }
+    this.send({ cmd: "import", genomes });
+  }
+
   status(text) { this.$(".status").textContent = text; }
 
   receive(msg) {
     if (msg.type === "hello") {
       this.info = msg;
       this.name = msg.field.name;
+      this.$(".export").href = `//${this.address.split("/")[0]}/fields/${this.name}/export`;
       this.root.style.setProperty("--aspect", msg.field.width / msg.field.height);
       this.$("canvas").style.aspectRatio = "var(--aspect)";
     } else if (msg.type === "state") {
