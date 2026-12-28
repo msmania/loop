@@ -67,6 +67,8 @@ recombined strand from each parent, with a few small mutations.
 
 A child's energy comes out of its parents, so food is the only source.
 
+[How an entity behaves](docs/behavior.md) has the formulas and an example.
+
 **Field** (`world/config.go`). A field file needs only the values that differ
 from `Default`; `Settings` has the limits. The same field and seed always give the same history.
 
