@@ -155,34 +155,77 @@ class Field {
     }));
   }
 
-  // Draws both strands to scale: genes as blocks, their introns as gaps.
+  // Shows both strands twice: as a map drawn to scale, and as letters. A gene
+  // is one or more exons with introns between them. Pointing at any piece of it
+  // lights up all of them, in both places.
   showGenome(box, genome, genes) {
     const strands = genome.split("/");
     const longest = Math.max(...strands.map((s) => s.length), 1);
-    const place = (tag, from, to) => {
-      const part = el(tag, "");
-      part.style.left = `${(100 * from) / longest}%`;
-      part.style.width = `${(100 * (to - from)) / longest}%`;
-      return part;
-    };
+    const code = el("code", "");
     const maps = genes.map((list, n) => {
       const text = strands[n] ?? strands[0];
       const map = el("div", "", "strand");
-      map.append(place("s", 0, text.length));
-      for (const gene of list ?? []) {
-        const effects = gene.effect.flatMap((v, i) => (v ? `${this.info.traits[i].name} ${v > 0 ? "+" : "−"}${Math.abs(v)}` : []));
-        const block = place("b", gene.start, gene.end);
-        block.title = `Gene of ${gene.end - gene.start} letters: ${effects.join(", ") || "no effect"}`;
-        map.append(block);
-        for (const [from, to] of gene.introns) {
-          const gap = place("i", from, to);
-          gap.title = `Intron of ${to - from} letters, cut out`;
-          map.append(gap);
-        }
+      const line = el("s", "");
+      line.style.width = `${(100 * text.length) / longest}%`;
+      map.append(line);
+      const pieces = (list ?? []).flatMap((gene, i) => this.pieces(gene, `${n % strands.length}.${i}`));
+      for (const { kind, from, to, id, title } of pieces) {
+        const part = Object.assign(el("i", "", kind), { title });
+        part.dataset.gene = id;
+        part.style.left = `${(100 * from) / longest}%`;
+        part.style.width = `${(100 * (to - from)) / longest}%`;
+        map.append(part);
       }
+      if (n >= strands.length) return map; // equal strands are written once
+      if (n > 0) code.append("/");
+      let at = 0;
+      for (const { kind, from, to, id, title } of pieces) {
+        const part = Object.assign(el("span", text.slice(from, to), kind), { title });
+        part.dataset.gene = id;
+        code.append(text.slice(at, from), part);
+        at = to;
+      }
+      code.append(text.slice(at));
       return map;
     });
-    box.replaceChildren(...maps, el("code", genome));
+    const legend = el("p", "", "legend");
+    for (const [kind, name] of [["exon", "exon, translated"], ["intron", "intron, cut out"], ["", "between genes"]]) {
+      const item = el("span", "");
+      item.append(el("i", "", kind), name);
+      legend.append(item);
+    }
+    box.replaceChildren(...maps, legend, code);
+
+    const all = (id) => box.querySelectorAll(`[data-gene="${id}"]`);
+    box.onmouseover = (e) => {
+      box.querySelectorAll(".lit").forEach((part) => part.classList.remove("lit"));
+      if (e.target.dataset.gene) all(e.target.dataset.gene).forEach((part) => part.classList.add("lit"));
+    };
+    box.onmouseleave = () => box.querySelectorAll(".lit").forEach((part) => part.classList.remove("lit"));
+    maps.forEach((map) => map.onclick = (e) => {
+      const first = e.target.dataset.gene && code.querySelector(`[data-gene="${e.target.dataset.gene}"]`);
+      if (first) code.scrollTop += first.getBoundingClientRect().top - code.getBoundingClientRect().top;
+    });
+  }
+
+  // pieces splits a gene into its exons and introns, in order.
+  pieces(gene, id) {
+    const cut = gene.introns.reduce((sum, [from, to]) => sum + to - from, 0);
+    const length = gene.end - gene.start, count = gene.introns.length;
+    const effects = gene.effect.flatMap((v, i) => (v ? `${this.info.traits[i].name} ${v > 0 ? "+" : "−"}${Math.abs(v)}` : []));
+    const about = `Gene of ${length} letters` +
+      (count ? `, ${length - cut} translated, ${count} intron${count > 1 ? "s" : ""}` : "") +
+      `\n${effects.join(", ") || "no effect"}`;
+    const pieces = [];
+    let at = gene.start;
+    const exon = (to) => to > at && pieces.push({ kind: "exon", from: at, to, id, title: about });
+    for (const [from, to] of gene.introns) {
+      exon(from);
+      pieces.push({ kind: "intron", from, to, id, title: `Intron of ${to - from} letters, cut out of:\n${about}` });
+      at = to;
+    }
+    exon(gene.end);
+    return pieces;
   }
 
   showEntity(e) {

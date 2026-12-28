@@ -1,4 +1,4 @@
-:root { color-scheme: dark; --bg: #10151c; --panel: #18202a; --line: #2b3644; --text: #dbe4ee; --dim: #8b9bad; --calm: #5aa9ff; --wild: #ff8a3c; --food: #62b872; }
+:root { color-scheme: dark; --bg: #10151c; --panel: #18202a; --line: #2b3644; --text: #dbe4ee; --dim: #8b9bad; --calm: #5aa9ff; --wild: #ff8a3c; --food: #62b872; --intron: #e58fd0; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
@@ -41,8 +41,15 @@ canvas { display: block; width: 100%; background: #0b0f14; border-radius: 5px; c
 .strand { position: relative; height: 14px; margin: 4px 0; }
 .strand * { position: absolute; }
 .strand s { top: 6px; height: 2px; background: var(--dim); }
-.strand b { top: 1px; height: 12px; background: var(--calm); border-radius: 2px; }
-.strand i { top: 1px; height: 12px; background: linear-gradient(var(--panel) 5px, var(--dim) 5px 7px, var(--panel) 7px); }
+.strand i { min-width: 2px; cursor: pointer; }
+.strand .exon { top: 1px; height: 12px; background: var(--calm); }
+.strand .intron { top: 5px; height: 4px; background: var(--intron); }
+.strand .lit { outline: 1px solid var(--text); }
+.genome .legend { margin: 6px 0; }
+.genome .legend i { width: 14px; height: 2px; border-radius: 0; vertical-align: middle; background: var(--dim); }
+.genome .legend .exon { height: 10px; background: var(--calm); } .genome .legend .intron { height: 4px; background: var(--intron); }
+code .exon { color: var(--calm); } code .intron { color: var(--intron); }
+code .lit { color: var(--bg); background: var(--calm); } code .intron.lit { background: var(--intron); }
 code { display: block; max-height: 84px; overflow-y: auto; font-size: 11px; color: var(--dim); overflow-wrap: anywhere; user-select: all; margin-top: 4px; }
 .events { list-style: none; margin: 0; padding: 0; height: 170px; overflow-y: auto; font-size: 12px; }
 .edit { margin-left: auto; }
