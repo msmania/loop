@@ -8,9 +8,11 @@ The code is `live`, `decide` and `move` in [`world/step.go`](../world/step.go).
 Numbers marked with a setting, such as `food.energy`, are defaults that a field
 can change. The others are the same everywhere.
 
-## The genes
+## The traits
 
-| Gene | Range | Role |
+These come from its genome, once, at birth: see [From genome to traits](genome.md).
+
+| Trait | Range | Role |
 | --- | --- | --- |
 | size | 0.5 to 2 | body: wins fights, stores more energy |
 | speed | 0.2 to 2 | body: distance per tick |
@@ -88,6 +90,6 @@ If the target is now within 0.5 + its own size:
 
 At zero energy it starves. At 2,000 ticks it dies of old age (`life.max_age`).
 
-This is what keeps the body genes in check: being large, fast or far-sighted
-helps, but costs energy every tick. The brain genes cost nothing by themselves;
+This is what keeps the body traits in check: being large, fast or far-sighted
+helps, but costs energy every tick. The brain traits cost nothing by themselves;
 they are good or bad only through what they make the entity do.

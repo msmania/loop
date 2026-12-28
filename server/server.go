@@ -187,7 +187,7 @@ func (s *Server) serveSocket(rw http.ResponseWriter, r *http.Request) {
 		return // Accept has written the error
 	}
 	defer conn.CloseNow()
-	conn.SetReadLimit(1 << 18) // enough to import world.MaxAlive genomes
+	conn.SetReadLimit(world.MaxAlive * (2*genome.MaxLen + 8)) // enough to import world.MaxAlive genomes
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	defer context.AfterFunc(s.ctx, cancel)()
@@ -272,14 +272,14 @@ func (s *Server) apply(c command, out chan any) {
 
 // importSet starts the field again with one new entity for each genome instead
 // of random ones.
-func (s *Server) importSet(hex []string) error {
-	if len(hex) == 0 || len(hex) > world.MaxAlive {
-		return fmt.Errorf("a set must have 1 to %d entities, this one has %d", world.MaxAlive, len(hex))
+func (s *Server) importSet(texts []string) error {
+	if len(texts) == 0 || len(texts) > world.MaxAlive {
+		return fmt.Errorf("a set must have 1 to %d entities, this one has %d", world.MaxAlive, len(texts))
 	}
-	genomes := make([]genome.Genome, len(hex))
-	for i, h := range hex {
+	genomes := make([]genome.Genome, len(texts))
+	for i, text := range texts {
 		var err error
-		if genomes[i], err = genome.Parse(h); err != nil {
+		if genomes[i], err = genome.Parse(text); err != nil {
 			return err
 		}
 	}
@@ -313,7 +313,7 @@ func send(out chan any, msg any) {
 }
 
 func (s *Server) hello() any {
-	return map[string]any{"type": "hello", "field": s.config, "genes": genome.Genes}
+	return map[string]any{"type": "hello", "field": s.config, "traits": genome.Table}
 }
 
 func (s *Server) broadcast() {
@@ -334,14 +334,17 @@ func (s *Server) broadcast() {
 	for i, f := range w.Food {
 		food[i] = [2]float64{round(f.X), round(f.Y)}
 	}
-	mean := w.MeanGenome()
-	// Encode once, not once per browser.
-	msg, err := json.Marshal(map[string]any{
+	state := map[string]any{
 		"type": "state", "tick": w.Tick, "paused": s.paused, "speed": s.speed, "seed": s.seed,
 		"entities": entities, "food": food, "events": events,
 		"births": w.Births, "deaths": w.Deaths, "generation": generation,
-		"meanGenome": mean.String(), "meanTraits": mean.Traits(),
-	})
+	}
+	if len(w.Entities) > 0 {
+		mean, typical := w.Mean()
+		state["meanTraits"], state["typical"] = mean, typical.ID
+	}
+	// Encode once, not once per browser.
+	msg, err := json.Marshal(state)
 	if err != nil {
 		panic(err) // only plain values above
 	}
@@ -360,6 +363,7 @@ func (s *Server) inspect(id int) any {
 		"age": e.Age, "generation": e.Generation, "children": e.Children, "parents": e.Parents,
 		"energy": round(e.Energy), "capacity": round(s.world.Capacity(e)),
 		"action": e.Action, "genome": e.Genome.String(), "traits": e.Traits,
+		"genes": [2][]genome.Gene{e.Genome[0].Genes(), e.Genome[1].Genes()},
 	}
 }
 

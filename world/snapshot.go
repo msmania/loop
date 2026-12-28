@@ -26,9 +26,9 @@ type Snapshot struct {
 	Random   []byte         `json:"random"` // state of the random numbers
 }
 
-const SnapshotVersion = 1
+const SnapshotVersion = 2 // 1 had genomes of one byte per trait
 
-// SavedEntity is an Entity in a Snapshot. Its genome is hex.
+// SavedEntity is an Entity in a Snapshot. Its genome is text.
 type SavedEntity struct {
 	ID         int     `json:"id"`
 	Genome     string  `json:"genome"`

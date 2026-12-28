@@ -32,11 +32,18 @@ aside { flex: 1 1 240px; min-width: 0; max-width: 420px; }
 canvas { display: block; width: 100%; background: #0b0f14; border-radius: 5px; cursor: crosshair; }
 .spawn [name=count] { width: 64px; } .spawn [name=genome] { flex: 1; min-width: 120px; }
 .stats { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; margin: 0; }
-.stats dt, .gene span { color: var(--dim); } .stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.gene { display: grid; grid-template-columns: 82px 1fr 40px; gap: 8px; align-items: center; font-size: 12px; }
-.gene b { text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
-.gene div { height: 5px; background: var(--line); border-radius: 3px; } .gene i { display: block; height: 100%; background: var(--calm); border-radius: 3px; }
-code { display: block; font-size: 11px; color: var(--dim); overflow-wrap: anywhere; user-select: all; margin-top: 4px; }
+.stats dt, .trait span { color: var(--dim); } .stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.trait { display: grid; grid-template-columns: 82px 1fr 40px; gap: 8px; align-items: center; font-size: 12px; }
+.trait b { text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+.trait div { height: 5px; background: var(--line); border-radius: 3px; } .trait i { display: block; height: 100%; background: var(--calm); border-radius: 3px; }
+.typical { margin-top: 6px; font-size: 12px; }
+.genome { margin-top: 8px; }
+.strand { position: relative; height: 14px; margin: 4px 0; }
+.strand * { position: absolute; }
+.strand s { top: 6px; height: 2px; background: var(--dim); }
+.strand b { top: 1px; height: 12px; background: var(--calm); border-radius: 2px; }
+.strand i { top: 1px; height: 12px; background: linear-gradient(var(--panel) 5px, var(--dim) 5px 7px, var(--panel) 7px); }
+code { display: block; max-height: 84px; overflow-y: auto; font-size: 11px; color: var(--dim); overflow-wrap: anywhere; user-select: all; margin-top: 4px; }
 .events { list-style: none; margin: 0; padding: 0; height: 170px; overflow-y: auto; font-size: 12px; }
 .edit { margin-left: auto; }
 #none, .hint { color: var(--dim); }
