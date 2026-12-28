@@ -4,8 +4,12 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
 	"math"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/coder/websocket"
@@ -30,6 +34,10 @@ type Server struct {
 	calls   chan func()
 	ctx     context.Context // ends when the field stops
 	stop    context.CancelFunc
+	done    chan struct{} // closed when run has returned
+
+	file  string        // where snapshots go
+	every time.Duration // between snapshots; 0 for none
 
 	config  world.Config
 	world   *world.World
@@ -40,12 +48,17 @@ type Server struct {
 	clients map[chan any]bool
 }
 
-// start runs a field until its stop is called. Pages from origins, given as
-// host patterns, may connect to it in addition to its own page.
-func start(c world.Config, seed uint64, origins []string) *Server {
-	s := &Server{name: c.Name, config: c, origins: origins, calls: make(chan func()), seed: seed, speed: 1, clients: map[chan any]bool{}}
+// start runs a field until its stop is called. It continues the snapshot in
+// file if there is one.
+func start(c world.Config, o Options, file string) *Server {
+	s := &Server{
+		name: c.Name, config: c, origins: o.Origins, calls: make(chan func()), done: make(chan struct{}),
+		file: file, every: o.Snapshot, seed: o.Seed, speed: 1, clients: map[chan any]bool{},
+	}
 	s.ctx, s.stop = context.WithCancel(context.Background())
-	s.reset()
+	if !s.restore() {
+		s.reset()
+	}
 	go s.run()
 	return s
 }
@@ -69,19 +82,82 @@ func (s *Server) configure(c world.Config) {
 }
 
 func (s *Server) reset() {
-	s.world = world.New(s.config, s.seed)
-	s.world.OnEvent = func(e world.Event) { s.events = append(s.events, e) }
-	s.events = nil
+	s.use(world.New(s.config, s.seed))
 	s.world.Spawn(s.config.Population, nil)
+}
+
+func (s *Server) use(w *world.World) {
+	s.world = w
+	s.events = nil
+	w.OnEvent = func(e world.Event) { s.events = append(s.events, e) }
+}
+
+// saved is a snapshot file.
+type saved struct {
+	world.Snapshot
+	Seed   uint64 `json:"seed"`
+	Speed  int    `json:"speed"`
+	Paused bool   `json:"paused"`
+}
+
+func (s *Server) snapshot() saved { return saved{s.world.Snapshot(), s.seed, s.speed, s.paused} }
+
+// save writes a snapshot. The field goes on without one if that fails.
+func (s *Server) save() {
+	data, err := json.Marshal(s.snapshot())
+	if err == nil {
+		err = world.WriteFile(s.file, data)
+	}
+	if err != nil {
+		log.Printf("%s: no snapshot saved: %v", s.name, err)
+	}
+}
+
+// restore continues the last snapshot. It reports false if that is not possible.
+func (s *Server) restore() bool {
+	if s.every == 0 {
+		return false
+	}
+	data, err := os.ReadFile(s.file)
+	if errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	var old saved
+	var w *world.World
+	if err == nil {
+		err = json.Unmarshal(data, &old)
+	}
+	if err == nil {
+		w, err = world.Restore(s.config, old.Snapshot)
+	}
+	if err != nil {
+		log.Printf("%s: starting from tick 0: %v", s.name, err)
+		return false
+	}
+	s.use(w)
+	s.seed, s.speed, s.paused = old.Seed, min(max(old.Speed, 1), maxSpeed), old.Paused
+	return true
 }
 
 func (s *Server) run() {
 	ticker := time.NewTicker(beat)
 	defer ticker.Stop()
+	defer close(s.done)
+	var snapshots <-chan time.Time // never, if nil
+	if s.every > 0 {
+		t := time.NewTicker(s.every)
+		defer t.Stop()
+		snapshots = t.C
+	}
 	for {
 		select {
 		case <-s.ctx.Done():
+			if s.every > 0 {
+				s.save()
+			}
 			return
+		case <-snapshots:
+			s.save()
 		case f := <-s.calls:
 			f()
 		case start := <-ticker.C:
@@ -96,11 +172,13 @@ func (s *Server) run() {
 
 // command is a message from a browser.
 type command struct {
-	Cmd    string `json:"cmd"` // pause, play, speed, spawn, reset or inspect
+	Cmd    string `json:"cmd"` // pause, play, speed, spawn, reset, import or inspect
 	Speed  int    `json:"speed"`
 	Count  int    `json:"count"`
 	Genome string `json:"genome"` // for spawn; random if empty
 	ID     int    `json:"id"`     // for inspect
+
+	Genomes []string `json:"genomes"` // for import
 }
 
 func (s *Server) serveSocket(rw http.ResponseWriter, r *http.Request) {
@@ -109,6 +187,7 @@ func (s *Server) serveSocket(rw http.ResponseWriter, r *http.Request) {
 		return // Accept has written the error
 	}
 	defer conn.CloseNow()
+	conn.SetReadLimit(1 << 18) // enough to import world.MaxAlive genomes
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	defer context.AfterFunc(s.ctx, cancel)()
@@ -182,9 +261,47 @@ func (s *Server) apply(c command, out chan any) {
 			g = &parsed
 		}
 		s.world.Spawn(max(min(c.Count, maxSpawn, world.MaxAlive-len(s.world.Entities)), 0), g)
+	case "import":
+		if err := s.importSet(c.Genomes); err != nil {
+			send(out, map[string]any{"type": "error", "error": err.Error()})
+		}
 	case "inspect":
 		send(out, s.inspect(c.ID))
 	}
+}
+
+// importSet starts the field again with one new entity for each genome instead
+// of random ones.
+func (s *Server) importSet(hex []string) error {
+	if len(hex) == 0 || len(hex) > world.MaxAlive {
+		return fmt.Errorf("a set must have 1 to %d entities, this one has %d", world.MaxAlive, len(hex))
+	}
+	genomes := make([]genome.Genome, len(hex))
+	for i, h := range hex {
+		var err error
+		if genomes[i], err = genome.Parse(h); err != nil {
+			return err
+		}
+	}
+	s.seed++
+	s.use(world.New(s.config, s.seed))
+	for _, g := range genomes {
+		s.world.Spawn(1, &g)
+	}
+	return nil
+}
+
+// serveExport sends a snapshot as a file to download.
+func (s *Server) serveExport(rw http.ResponseWriter, r *http.Request) {
+	result := make(chan saved, 1)
+	if !s.call(r.Context(), func() { result <- s.snapshot() }) {
+		http.NotFound(rw, r)
+		return
+	}
+	snapshot := <-result
+	rw.Header().Set("Content-Type", "application/json")
+	rw.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%d.json"`, s.name, snapshot.Tick))
+	json.NewEncoder(rw).Encode(snapshot)
 }
 
 // send drops the message if the browser is too slow to keep up.

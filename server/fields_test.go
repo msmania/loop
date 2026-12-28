@@ -110,3 +110,39 @@ func TestEditingFields(t *testing.T) {
 	_, s = open(o)
 	try(403, "DELETE", "/fields/default", "", "")
 }
+
+func TestRestartContinuesTheWorld(t *testing.T) {
+	o := Options{Dir: t.TempDir(), Seed: 1, Snapshot: time.Hour, Editable: true}
+	open := func() (*Fields, *Server) {
+		f, err := Open(o, []world.Config{world.Default()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f, f.servers[0]
+	}
+	f, s := open()
+	s.call(t.Context(), func() {
+		s.apply(command{Cmd: "pause"}, nil)
+		for range 50 {
+			s.world.Step()
+		}
+	})
+	f.Close()
+	want := s.world.Tick
+
+	f, s = open()
+	if s.world.Tick != want || !s.paused {
+		t.Errorf("continues at tick %d, paused %v; want tick %d, paused", s.world.Tick, s.paused, want)
+	}
+	// A deleted field must not come back to life in a new one of the same name.
+	if err := f.remove("default"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.add(world.Default()); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if s = f.servers[0]; s.world.Tick >= want {
+		t.Errorf("a new field starts at tick %d", s.world.Tick)
+	}
+}

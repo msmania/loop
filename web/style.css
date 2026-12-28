@@ -17,12 +17,12 @@ h3 label { float: right; font-weight: 400; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
 .food { background: var(--food); } .calm { background: var(--calm); } .wild { background: var(--wild); }
 .legend .zone, .zone-row .zone { border: 1px dashed var(--dim); }
-button, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; }
-button { cursor: pointer; } button:hover { border-color: var(--dim); }
+button, input, .button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; }
+button, .button { cursor: pointer; text-decoration: none; } button:hover, .button:hover { border-color: var(--dim); }
 button.on { background: var(--calm); color: #06121f; }
 main { padding: 16px; }
 .field { display: flex; flex-wrap: wrap; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
-.field button, .field input { background: var(--bg); } .field button.on { background: var(--calm); }
+.field button, .field input, .field .button { background: var(--bg); } .field button.on { background: var(--calm); }
 /* As large as fits, without pushing the controls below the window. */
 .view { flex: 1 1 340px; min-width: 0; max-width: max(300px, (100vh - 270px) * var(--aspect, 1)); }
 aside { flex: 1 1 240px; min-width: 0; max-width: 420px; }

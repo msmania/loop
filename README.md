@@ -23,10 +23,20 @@ the settings of the one you are looking at. Saving a change restarts that field.
 They are kept as one file each in `data/`, which `loop run` can read too. When
 `data/` has no fields, the server starts with a copy of `fields/`.
 
+**Snapshots** of each world are saved next to its field every minute and when
+the server stops, so a restart continues where it was. `LOOP_SNAPSHOT` sets
+another interval, such as `30s` or `10m`; with `0`, every start is from tick 0.
+A world whose settings changed starts again.
+
+**Export** downloads everything alive in a field. **Import** starts a field
+again with new entities that have the genomes in such a file, to see how a set
+that evolved in one field does in another. Ages, energy and generations start
+over.
+
 On an address other computers can reach, fields can only be edited if the
 environment variable `LOOP_PASSWORD` is set, and only with that password. Behind
 a proxy, set it even if the server itself listens on localhost. The other
-controls, such as pause, reset and spawn, never need a password.
+controls, such as pause, reset, spawn and import, never need a password.
 
 ```sh
 make build
@@ -85,11 +95,11 @@ docker run --rm -p 8080:8080 -v loop-data:/data -e LOOP_PASSWORD=... loop
 ```
 
 Fields are kept in `/data`, or in another directory if you set `LOOP_DIR`.
-Without a volume there, edits are lost when the container is replaced. The
+Without a volume there, edits and worlds are lost when the container is replaced. The
 container runs as `nobody`, which must be able to write to the volume.
 
-Run a single instance: worlds live in memory, so a second instance would show
-different ones, and a restart begins them again.
+Run a single instance: two would show different worlds and overwrite each
+other's files.
 
 ## License
 

@@ -78,6 +78,7 @@ type World struct {
 	NoMutate bool        // children only recombine their parents' genes
 
 	rng        *rand.Rand
+	source     *rand.PCG // of rng
 	nextID     int
 	foodDue    float64 // carries the fraction of an item to the next tick
 	newborn    []*Entity
@@ -88,17 +89,22 @@ type World struct {
 // New creates a field with food but no entities. The same config and seed
 // always give the same history.
 func New(c Config, seed uint64) *World {
-	w := &World{
-		Config:     c,
-		Deaths:     map[string]int{},
-		rng:        rand.New(rand.NewPCG(seed, 0)),
-		entityGrid: newGrid(c.Width, c.Height),
-		foodGrid:   newGrid(c.Width, c.Height),
-	}
+	w := empty(c, rand.NewPCG(seed, 0))
 	for len(w.Food) < c.Food.Max/2 {
 		w.growFood()
 	}
 	return w
+}
+
+func empty(c Config, source *rand.PCG) *World {
+	return &World{
+		Config:     c,
+		Deaths:     map[string]int{},
+		rng:        rand.New(source),
+		source:     source,
+		entityGrid: newGrid(c.Width, c.Height),
+		foodGrid:   newGrid(c.Width, c.Height),
+	}
 }
 
 // Spawn adds n entities at random positions in the spawn zone. They have
