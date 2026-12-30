@@ -11,6 +11,10 @@ const BEAT = 100; // ms between states, as in server.go
 
 import { openEditor } from "./editor.js";
 
+// Amino acids by how they stick to each other: see docs/genome.md.
+const KINDS = [["oily", "avoids water", "ACFILMV"], ["plus", "charge +", "KR"], ["minus", "charge −", "DE"], ["other", "other", "GHNPQSTWY"]];
+const kindOf = (letter) => KINDS.find(([, , letters]) => letters.includes(letter))[0];
+
 const el = (tag, text, className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
 
 class Field {
@@ -157,7 +161,7 @@ class Field {
 
   // Shows both strands twice: as a map drawn to scale, and as letters. A gene
   // is one or more exons with introns between them. Pointing at any piece of it
-  // lights up all of them, in both places.
+  // lights up all of them, in both places. Clicking shows its protein.
   showGenome(box, genome, genes) {
     const strands = genome.split("/");
     const longest = Math.max(...strands.map((s) => s.length), 1);
@@ -194,8 +198,15 @@ class Field {
       item.append(el("i", "", kind), name);
       legend.append(item);
     }
-    box.replaceChildren(...maps, legend, code);
+    const protein = el("div", "", "protein");
+    box.replaceChildren(...maps, legend, code, protein);
 
+    const byId = new Map(genes.flatMap((list, n) => (list ?? []).map((gene, i) => [`${n % strands.length}.${i}`, gene])));
+    const choose = (id) => {
+      box.querySelectorAll(".chosen").forEach((part) => part.classList.remove("chosen"));
+      all(id).forEach((part) => part.classList.add("chosen"));
+      this.showProtein(protein, byId.get(id));
+    };
     const all = (id) => box.querySelectorAll(`[data-gene="${id}"]`);
     box.onmouseover = (e) => {
       box.querySelectorAll(".lit").forEach((part) => part.classList.remove("lit"));
@@ -203,19 +214,65 @@ class Field {
     };
     box.onmouseleave = () => box.querySelectorAll(".lit").forEach((part) => part.classList.remove("lit"));
     maps.forEach((map) => map.onclick = (e) => {
-      const first = e.target.dataset.gene && code.querySelector(`[data-gene="${e.target.dataset.gene}"]`);
-      if (first) code.scrollTop += first.getBoundingClientRect().top - code.getBoundingClientRect().top;
+      const id = e.target.dataset.gene;
+      if (!id) return;
+      choose(id);
+      code.scrollTop += code.querySelector(`[data-gene="${id}"]`).getBoundingClientRect().top - code.getBoundingClientRect().top;
     });
+    // Start with the gene that does the most.
+    const power = ([, gene]) => Math.max(...gene.fold.effect.map(Math.abs));
+    const strongest = [...byId].reduce((a, b) => (a && power(a) >= power(b) ? a : b), null);
+    if (strongest) choose(strongest[0]);
+  }
+
+  // effects lists what a protein does, the strongest first.
+  effects({ effect }) {
+    return effect.map((v, i) => [v, this.info.traits[i].name]).filter(([v]) => Math.abs(v) >= 0.1)
+      .sort(([a], [b]) => Math.abs(b) - Math.abs(a))
+      .map(([v, name]) => `${name} ${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}`).join(", ") || "almost no effect";
+  }
+
+  // showProtein draws the folded chain, one cell for each amino acid.
+  showProtein(box, { protein, fold }) {
+    const { cells, pocket, stability } = fold;
+    const working = stability > 0;
+    const shown = working ? [...cells, pocket] : cells;
+    const xs = shown.map(([x]) => x), ys = shown.map(([, y]) => y);
+    const left = Math.min(...xs) - 1, top = Math.min(...ys) - 1;
+    const width = Math.max(...xs) - left + 1, height = Math.max(...ys) - top + 1;
+    const svg = (tag, attributes, text = "") => {
+      const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v);
+      e.textContent = text;
+      return e;
+    };
+    const picture = svg("svg", { viewBox: `${left} ${top} ${width} ${height}`, role: "img", "aria-label": "The folded protein" });
+    picture.style.width = `${width * 20}px`;
+    picture.append(svg("polyline", { points: cells.map((c) => c.join()).join(" ") }));
+    cells.forEach(([x, y], i) => {
+      const near = working && Math.max(Math.abs(x - pocket[0]), Math.abs(y - pocket[1])) === 1;
+      picture.append(svg("circle", { cx: x, cy: y, r: 0.4, class: kindOf(protein[i]) + (near ? " near" : "") }), svg("text", { x, y }, protein[i]));
+    });
+    if (working) picture.append(svg("circle", { cx: pocket[0], cy: pocket[1], r: 0.3, class: "pocket" }));
+
+    const legend = el("p", "", "legend");
+    for (const [kind, name] of [...KINDS, ["pocket", "pocket"]]) {
+      const item = el("span", "");
+      item.append(el("i", "", kind), name);
+      legend.append(item);
+    }
+    const state = cells.length < protein.length ? "stuck while folding, so it does nothing" : `${Math.round(100 * stability)}% stable`;
+    box.replaceChildren(el("h3", "Protein of the chosen gene"), picture, legend,
+      el("p", `${protein.length} amino acid${protein.length === 1 ? "" : "s"}, ${state}. Effect: ${this.effects(fold)}.`));
   }
 
   // pieces splits a gene into its exons and introns, in order.
   pieces(gene, id) {
     const cut = gene.introns.reduce((sum, [from, to]) => sum + to - from, 0);
     const length = gene.end - gene.start, count = gene.introns.length;
-    const effects = gene.effect.flatMap((v, i) => (v ? `${this.info.traits[i].name} ${v > 0 ? "+" : "−"}${Math.abs(v)}` : []));
     const about = `Gene of ${length} letters` +
       (count ? `, ${length - cut} translated, ${count} intron${count > 1 ? "s" : ""}` : "") +
-      `\n${effects.join(", ") || "no effect"}`;
+      `\n${this.effects(gene.fold)}`;
     const pieces = [];
     let at = gene.start;
     const exon = (to) => to > at && pieces.push({ kind: "exon", from: at, to, id, title: about });

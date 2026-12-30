@@ -17,6 +17,8 @@ These come from its genome, once, at birth: see [From genome to traits](genome.m
 | size | 0.5 to 2 | body: wins fights, stores more energy |
 | speed | 0.2 to 2 | body: distance per tick |
 | vision | 2 to 20 | body: how far it can see |
+| digestion | 0.9 to 2 | efficiency: multiplies the energy it gets from food |
+| metabolism | 0.9 to 2 | efficiency: divides the energy it needs at rest |
 | food pull | 0 to 1 | brain: urge to go to food when hungry |
 | mate pull | 0 to 1 | brain: urge to go to a mate when ready |
 | aggression | 0 to 1 | brain: urge to hunt smaller entities when hungry |
@@ -71,7 +73,7 @@ At a wall it stops and turns towards the middle of the field.
 
 If the target is now within 0.5 + its own size:
 
-- **Eat:** it gains 20 energy (`food.energy`), up to its capacity.
+- **Eat:** it gains 20 energy (`food.energy`) × digestion, up to its capacity.
 - **Mate:** one child appears between the parents. Each parent gives it 30% of
   its energy (`mating.share`), so mating creates no energy.
 - **Hunt:** they fight once. Power is size × (1 + energy / capacity), and the
@@ -82,14 +84,15 @@ If the target is now within 0.5 + its own size:
 ## 4. Pay
 
 ```
-0.05                              cost.base
-+ 0.1   * size * size             cost.size
-+ 0.005 * vision                  cost.vision
+(0.05                             cost.base
+ + 0.1   * size * size            cost.size
+ + 0.005 * vision) / metabolism   cost.vision
 + 0.05  * size * distance moved²  cost.move
 ```
 
 At zero energy it starves. At 2,000 ticks it dies of old age (`life.max_age`).
 
 This is what keeps the body traits in check: being large, fast or far-sighted
-helps, but costs energy every tick. The brain traits cost nothing by themselves;
+helps, but costs energy every tick. Digestion and metabolism have no such
+price. What keeps them low is that good genes for them are rare. The brain traits cost nothing by themselves;
 they are good or bad only through what they make the entity do.

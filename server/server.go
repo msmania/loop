@@ -363,8 +363,22 @@ func (s *Server) inspect(id int) any {
 		"age": e.Age, "generation": e.Generation, "children": e.Children, "parents": e.Parents,
 		"energy": round(e.Energy), "capacity": round(s.world.Capacity(e)),
 		"action": e.Action, "genome": e.Genome.String(), "traits": e.Traits,
-		"genes": [2][]genome.Gene{e.Genome[0].Genes(), e.Genome[1].Genes()},
+		"genes": [2][]foldedGene{foldGenes(e.Genome[0]), foldGenes(e.Genome[1])},
 	}
 }
 
 func round(v float64) float64 { return math.Round(v*100) / 100 }
+
+// foldedGene is a gene together with what its protein looks like.
+type foldedGene struct {
+	genome.Gene
+	Fold genome.Fold `json:"fold"`
+}
+
+func foldGenes(s genome.Strand) []foldedGene {
+	var genes []foldedGene
+	for _, g := range s.Genes() {
+		genes = append(genes, foldedGene{g, g.Protein.Fold()})
+	}
+	return genes
+}
