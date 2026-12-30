@@ -37,6 +37,14 @@ canvas { display: block; width: 100%; background: #0b0f14; border-radius: 5px; c
 .trait b { text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
 .trait div { height: 5px; background: var(--line); border-radius: 3px; } .trait i { display: block; height: 100%; background: var(--calm); border-radius: 3px; }
 .typical { margin-top: 6px; font-size: 12px; }
+/* Beside the field where there is room, so that both can be seen. */
+.viewer { position: fixed; inset: auto 16px 16px auto; z-index: 1; margin: 0; width: min(560px, 100vw - 16px); padding: 0 14px 12px; overflow-y: auto; box-shadow: 0 8px 30px #000a; }
+.viewer p { margin: 4px 0; }
+.handle { position: sticky; top: 0; z-index: 1; margin: 0; padding: 10px 0 4px; background: var(--panel); cursor: move; touch-action: none; user-select: none; }
+.close { margin-left: auto; }
+.fate { color: var(--wild); } .fate:empty { display: none; }
+.viewer .protein { min-height: 230px; }
+@media (max-width: 600px) { .viewer { inset: auto 8px 8px auto; max-height: 60vh; } }
 .genome { margin-top: 8px; }
 .strand { position: relative; height: 14px; margin: 4px 0; }
 .strand * { position: absolute; }
@@ -72,6 +80,8 @@ dialog input { min-width: 0; } dialog input:user-invalid { border-color: var(--w
 .password { margin-top: 14px; }
 .name, .password { display: flex; gap: 8px; align-items: center; } .name input, .password input { flex: 1; max-width: 260px; }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 0 24px; }
+.viewer .columns { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); margin-top: 10px; }
+.viewer .traits { padding-top: 14px; }
 .number { display: grid; grid-template-columns: 1fr 96px; gap: 8px; align-items: center; margin: 3px 0; }
 .number small { display: block; color: var(--dim); font-size: 11px; line-height: 1.2; }
 .places svg { display: block; width: 100%; max-height: 240px; background: #0b0f14; border-radius: 5px; }

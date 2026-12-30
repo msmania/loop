@@ -23,7 +23,8 @@ class Field {
     this.root = document.getElementById("field").content.firstElementChild.cloneNode(true);
     this.$ = (selector) => this.root.querySelector(selector);
     this.ctx = this.$("canvas").getContext("2d");
-    this.selected = null;
+    this.selected = null; // ID of the entity to follow, while it lives
+    this.viewed = null; // what the viewer shows, dead or alive
     this.tab = el("button", "");
     this.tab.append(el("span", ""), el("small", ""));
     this.tab.setAttribute("role", "tab");
@@ -49,6 +50,8 @@ class Field {
       this.selected = this.state.typical;
       this.send({ cmd: "inspect", id: this.selected });
     };
+    this.$(".close").onclick = () => this.closeViewer();
+    movable(this.$(".viewer"), this.$(".handle"));
     this.$("canvas").onclick = (e) => this.select(e);
     this.$(".edit").hidden = !server?.editable;
     this.$(".edit").onclick = () => this.info && edit(this.info.field, false);
@@ -124,8 +127,7 @@ class Field {
 
   update(state) {
     if (this.state && (state.seed !== this.state.seed || state.tick < this.state.tick)) {
-      this.selected = null;
-      this.$(".selected").textContent = "Click an entity.";
+      this.showEnd("From before this field started again.");
       this.$(".events").replaceChildren();
     }
     // Keep where everything was, to draw smooth movement between two states.
@@ -145,6 +147,11 @@ class Field {
     this.$(".typical").hidden = !alive;
     this.$(".typical").textContent = `Most typical: #${state.typical}`;
     this.showEvents(state.events ?? []);
+    const death = state.events?.find((e) => e.kind === "death" && e.id === this.viewed?.id);
+    if (death) {
+      Object.assign(this.viewed, { age: death.age ?? 0, children: death.children ?? 0 });
+      this.showEnd(`${fate(death)} at tick ${death.tick.toLocaleString()}.`);
+    }
   }
 
   showTraits(box, traits) {
@@ -162,7 +169,7 @@ class Field {
   // Shows both strands twice: as a map drawn to scale, and as letters. A gene
   // is one or more exons with introns between them. Pointing at any piece of it
   // lights up all of them, in both places. Clicking shows its protein.
-  showGenome(box, genome, genes) {
+  showGenome(box, protein, genome, genes) {
     const strands = genome.split("/");
     const longest = Math.max(...strands.map((s) => s.length), 1);
     const code = el("code", "");
@@ -198,8 +205,8 @@ class Field {
       item.append(el("i", "", kind), name);
       legend.append(item);
     }
-    const protein = el("div", "", "protein");
-    box.replaceChildren(...maps, legend, code, protein);
+    box.replaceChildren(...maps, legend, code);
+    protein.replaceChildren();
 
     const byId = new Map(genes.flatMap((list, n) => (list ?? []).map((gene, i) => [`${n % strands.length}.${i}`, gene])));
     const choose = (id) => {
@@ -286,22 +293,44 @@ class Field {
   }
 
   showEntity(e) {
-    const box = this.$(".selected");
+    const isNew = this.viewed?.id !== e.id || this.viewed.ended;
     if (!e.alive) {
-      this.selected = null;
-      box.textContent = `#${e.id} has died.`;
+      if (isNew) this.selected = null;
+      else this.showEnd("Died."); // the event says how, if it comes later
       return;
     }
-    const isNew = !box.querySelector(".facts") || box.dataset.id !== String(e.id);
-    if (isNew) box.replaceChildren(el("p", "", "facts"), el("div", "", "traits"), el("div", "", "genome"));
-    box.dataset.id = e.id;
-    const from = e.parents[0] ? `child of #${e.parents[0]} and #${e.parents[1]}` : "spawned";
-    box.querySelector(".facts").textContent =
-      `#${e.id}, ${ACTIONS[e.action]}. Energy ${Math.round(e.energy)} of ${Math.round(e.capacity)}, age ${e.age}, ` +
-      `generation ${e.generation}, ${from}, ${e.children} ${e.children === 1 ? "child" : "children"}.`;
+    // After a reset another entity can have the same ID.
+    if (!isNew && e.genome !== this.viewed.genome) return;
+    this.viewed = e;
+    this.$(".fate").textContent = "";
+    this.showFacts();
     if (!isNew) return; // the rest never changes; leave a text selection alone
-    this.showTraits(box.querySelector(".traits"), e.traits);
-    this.showGenome(box.querySelector(".genome"), e.genome, e.genes);
+    this.$(".viewer h2").textContent = `#${e.id}`;
+    this.showTraits(this.$(".traits"), e.traits);
+    this.showGenome(this.$(".genome"), this.$(".protein"), e.genome, e.genes);
+    if (!this.$(".viewer").open) this.$(".viewer").show();
+  }
+
+  showFacts() {
+    const e = this.viewed;
+    const from = e.parents[0] ? `Child of #${e.parents[0]} and #${e.parents[1]}` : "Spawned";
+    const now = `${ACTIONS[e.action]}, energy ${Math.round(e.energy)} of ${Math.round(e.capacity)}, `;
+    this.$(".facts").textContent = `${from}, generation ${e.generation}, ${e.ended ? "" : now}age ${e.age}, ` +
+      `${e.children} ${e.children === 1 ? "child" : "children"}.`;
+  }
+
+  // showEnd stops following the entity in the viewer, but leaves it open.
+  showEnd(text) {
+    this.selected = null;
+    if (!this.viewed) return;
+    this.viewed.ended = true;
+    this.$(".fate").textContent = text;
+    this.showFacts();
+  }
+
+  closeViewer() {
+    this.$(".viewer").close();
+    this.selected = this.viewed = null;
   }
 
   showEvents(events) {
@@ -321,9 +350,9 @@ class Field {
       const d = Math.hypot(ex - x, ey - y);
       if (d < distance) [best, distance] = [id, d];
     }
+    if (!best) return;
     this.selected = best;
-    this.$(".selected").textContent = "Click an entity.";
-    if (best) this.send({ cmd: "inspect", id: best });
+    this.send({ cmd: "inspect", id: best });
   }
 
   draw(now) {
@@ -374,8 +403,33 @@ function describe(e) {
     case "spawn": return `${e.tick}: #${e.id} appeared`;
     case "birth": return `${e.tick}: #${e.id} was born to #${e.other}`;
     case "fight": return `${e.tick}: #${e.id} beat #${e.other}`;
-    case "death": return `${e.tick}: #${e.id} ${e.other ? `was killed by #${e.other}` : e.cause === "starved" ? "starved" : "died of old age"}`;
+    case "death": return `${e.tick}: #${e.id} ${fate(e).toLowerCase()}`;
   }
+}
+
+function fate(death) {
+  if (death.other) return `Was killed by #${death.other}`;
+  return death.cause === "starved" ? "Starved" : "Died of old age";
+}
+
+// movable lets the handle drag a box around, but not out of the window.
+function movable(box, handle) {
+  const place = (x, y) => {
+    box.style.left = `${Math.max(0, Math.min(x, innerWidth - box.offsetWidth))}px`;
+    box.style.top = `${Math.max(0, Math.min(y, innerHeight - box.offsetHeight))}px`;
+    box.style.right = box.style.bottom = "auto";
+  };
+  handle.onpointerdown = (e) => {
+    if (e.target.closest("button")) return;
+    const { left, top } = box.getBoundingClientRect();
+    const dx = e.clientX - left, dy = e.clientY - top;
+    handle.setPointerCapture(e.pointerId);
+    handle.onpointermove = (e) => place(e.clientX - dx, e.clientY - dy);
+    handle.onlostpointercapture = () => (handle.onpointermove = null);
+  };
+  addEventListener("resize", () => {
+    if (box.open && box.style.left) place(box.offsetLeft, box.offsetTop);
+  });
 }
 
 const listed = new URLSearchParams(location.search).get("fields");
@@ -424,6 +478,10 @@ if (listed) {
   // Notice fields that someone else added or deleted.
   setInterval(() => document.hidden || sync().catch(() => {}), 5000);
 }
+
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !document.getElementById("editor").open) shown?.closeViewer();
+});
 
 function show(field) {
   shown = field;

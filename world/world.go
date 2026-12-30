@@ -62,7 +62,10 @@ type Event struct {
 	Kind  string `json:"kind"` // spawn, birth, fight or death
 	ID    int    `json:"id"`
 	Other int    `json:"other,omitempty"` // birth: a parent; fight: the loser; death: the killer
-	Cause string `json:"cause,omitempty"` // death only
+	// Death only.
+	Cause    string `json:"cause,omitempty"`
+	Age      int    `json:"age,omitempty"`
+	Children int    `json:"children,omitempty"`
 }
 
 // World is a field and everything in it.
@@ -176,7 +179,7 @@ func (w *World) pointIn(z Zone) (x, y float64) {
 func (w *World) kill(e *Entity, cause string, killer int) {
 	e.dead = true
 	w.Deaths[cause]++
-	w.emit(Event{Kind: "death", ID: e.ID, Other: killer, Cause: cause})
+	w.emit(Event{Kind: "death", ID: e.ID, Other: killer, Cause: cause, Age: e.Age, Children: e.Children})
 }
 
 func (w *World) emit(ev Event) {

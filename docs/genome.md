@@ -149,4 +149,4 @@ Then it mutates:
 
 A longer genome costs nothing.
 
-Click a gene of a selected entity on the page to see its protein.
+On the page, click an entity to see its genome, and a gene to see its protein.
