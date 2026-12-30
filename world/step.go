@@ -55,7 +55,7 @@ func (w *World) live(e *Entity) {
 		switch d.action {
 		case Eat:
 			w.Food[d.food].eaten = true
-			w.feed(e, w.Config.Food.Energy)
+			w.feed(e, w.Config.Food.Energy*e.Traits[genome.Digestion])
 		case Mate:
 			w.mate(e, d.other)
 		case Hunt:
@@ -68,7 +68,8 @@ func (w *World) live(e *Entity) {
 
 	c := w.Config.Cost
 	size := e.Traits[genome.Size]
-	e.Energy -= c.Base + c.Size*size*size + c.Vision*e.Traits[genome.Vision] + c.Move*size*moved*moved
+	rest := c.Base + c.Size*size*size + c.Vision*e.Traits[genome.Vision]
+	e.Energy -= rest/e.Traits[genome.Metabolism] + c.Move*size*moved*moved
 	e.Age++
 	e.cooldown = max(e.cooldown-1, 0)
 	if e.Energy <= 0 {

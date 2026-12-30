@@ -9,31 +9,115 @@ import (
 )
 
 func TestTranslation(t *testing.T) {
-	effect := func(size, speed int) (e [Count]int) {
-		e[Size], e[Speed] = size, speed
-		return e
-	}
 	for name, tc := range map[string]struct {
 		strand Strand
 		want   []Gene
 	}{
-		"nothing before ATG or after a stop counts": {"AACAAC ATG AACACC TAA AACAAC",
-			[]Gene{{3 + 3, 18, [][2]int{}, effect(1, 1)}}},
-		"the third letter is silent": {"ATG AAAAACAAGAAT TGA", []Gene{{0, 18, [][2]int{}, effect(4, 0)}}},
-		"the second letter sets the direction": {"ATG AAC AGC AGC ACC ATC ATC TAG",
-			[]Gene{{0, 24, [][2]int{}, effect(-1, -1)}}},
-		"an intron inside a codon, with a stop and a start in it": {"ATG AA GTAATAAATGCAG C AAC TAA",
-			[]Gene{{0, 25, [][2]int{{5, 18}}, effect(2, 0)}}},
-		"an intron without an end is translated": {"ATG AAC GTAAAC TAA",
-			[]Gene{{0, 15, [][2]int{}, [Count]int{Size: 2, Aggression: -1}}}},
-		"a gene without a stop goes to the end": {"ATG AAC AA", []Gene{{0, 8, [][2]int{}, effect(1, 0)}}},
-		"two genes": {"ATG AAC TAA C ATG ACC TAA",
-			[]Gene{{0, 9, [][2]int{}, effect(1, 0)}, {10, 19, [][2]int{}, effect(0, 1)}}},
+		"nothing before ATG or after a stop counts": {"AACAAC ATG AAA GAT TAA AACAAC", []Gene{{6, 18, [][2]int{}, "MKD"}}},
+		"the third letter is often silent":          {"ATG CTA CTC CTG CTT TGG TGA", []Gene{{0, 21, [][2]int{}, "MLLLLW"}}},
+		"an intron inside a codon, with a stop and a start in it": {"ATG AA GTAATAAATGCAG C TTT TAA",
+			[]Gene{{0, 25, [][2]int{{5, 18}}, "MNF"}}},
+		"an intron cannot start in the start codon": {"ATG TAA CAG", []Gene{{0, 6, [][2]int{}, "M"}}},
+		"an intron without an end is translated":    {"ATG AAC GTAAAC TAA", []Gene{{0, 15, [][2]int{}, "MNVN"}}},
+		"a gene without a stop goes to the end":     {"ATG AAC AA", []Gene{{0, 8, [][2]int{}, "MN"}}},
+		"two genes":                                 {"ATG AAC TAG C ATG ACC TAA", []Gene{{0, 9, [][2]int{}, "MN"}, {10, 19, [][2]int{}, "MT"}}},
 	} {
 		s := Strand(strings.ReplaceAll(string(tc.strand), " ", ""))
 		if got := s.Genes(); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %s\n got %v\nwant %v", name, s, got, tc.want)
 		}
+	}
+}
+
+// Whatever the chain, its amino acids are in different cells, each beside the
+// one before, and a fold does not depend on what was folded earlier.
+func TestFold(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 0))
+	proteins := []Protein{"", "M", Protein(strings.Repeat("R", MaxLen/3)), Protein(strings.Repeat("I", MaxLen/3))}
+	for range 500 {
+		p := make([]byte, 1+rng.IntN(80))
+		for i := range p {
+			p[i] = aminoAcids[rng.IntN(20)]
+		}
+		proteins = append(proteins, Protein(p))
+	}
+	stable := 0
+	var first []Fold
+	for _, p := range proteins {
+		f := p.Fold()
+		first = append(first, f)
+		used := map[[2]int]bool{}
+		for i, c := range f.Cells {
+			if used[c] {
+				t.Fatalf("%s: two amino acids at %v", p, c)
+			}
+			used[c] = true
+			if i > 0 {
+				x, y := c[0]-f.Cells[i-1][0], c[1]-f.Cells[i-1][1]
+				if x*x+y*y != 1 {
+					t.Fatalf("%s: a gap in the chain before %d", p, i)
+				}
+			}
+		}
+		if f.Stability > 0 && (len(f.Cells) != len(p) || used[f.Pocket]) {
+			t.Fatalf("%s: stable, but unfinished or with a filled pocket: %+v", p, f)
+		}
+		if f.Stability > 0.5 {
+			stable++
+		}
+	}
+	if stable < 10 || stable > len(proteins)/2 {
+		t.Errorf("%d of %d folds are stable", stable, len(proteins))
+	}
+	for i := len(proteins) - 1; i >= 0; i-- {
+		if got := proteins[i].Fold(); !reflect.DeepEqual(got, first[i]) {
+			t.Fatalf("%s folds differently the second time", proteins[i])
+		}
+	}
+}
+
+// The point of folding: the stronger a protein, the rarer the mutations that
+// make it stronger. A chain of one amino acid, which folds best, is no shortcut.
+func TestStrongProteinsAreHardToImprove(t *testing.T) {
+	for _, a := range aminoAcids {
+		for i, v := range Protein(strings.Repeat(string(a), 30)).Fold().Effect {
+			if math.Abs(v) > 1e-9 {
+				t.Errorf("30 times %c changes %s by %v", a, Table[i].Name, v)
+			}
+		}
+	}
+	rng := rand.New(rand.NewPCG(1, 0))
+	var better, worse, tries [2]float64 // weak and strong ones
+	for range 12 {
+		p := []byte(strings.Repeat("M", 30))
+		for i := range p {
+			p[i] = aminoAcids[rng.IntN(20)]
+		}
+		now := Protein(p).Fold().Effect[Digestion]
+		for range 1500 {
+			q := []byte(string(p))
+			q[rng.IntN(len(q))] = aminoAcids[rng.IntN(20)]
+			v := Protein(q).Fold().Effect[Digestion]
+			if now > 1 {
+				k := 0
+				if now > 7 {
+					k = 1
+				}
+				tries[k]++
+				if v > now+1e-9 {
+					better[k]++
+				} else if v < now-1e-9 {
+					worse[k]++
+				}
+			}
+			if v >= now {
+				p, now = q, v
+			}
+		}
+	}
+	t.Logf("better %.4f %.4f, worse %.3f %.3f of %v", better[0]/tries[0], better[1]/tries[1], worse[0]/tries[0], worse[1]/tries[1], tries)
+	if better[1]/tries[1] > better[0]/tries[0]/2 || worse[1]/tries[1] < 0.5 {
+		t.Error("strong proteins are as easy to improve as weak ones")
 	}
 }
 

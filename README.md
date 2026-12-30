@@ -53,13 +53,15 @@ make build
 
 **Genome** (`genome/`). Two strands of the letters A, C, G and T, one from each
 parent. No position stands for a trait. Genes are found by their start and stop
-signals, introns are cut out of them, and what is left is translated into steps
-that push traits up or down. So a gene can affect several traits, a trait
-depends on several genes, and most of a strand can change without any effect.
+signals, introns are cut out of them, and what is left is translated into a chain
+of amino acids by the real genetic code. The chain folds on a grid, and the amino
+acids around its largest pocket push traits up or down. So good genes are rare and
+easily broken, a gene affects several traits, and a trait depends on several genes.
 There are no sexes. A child gets one recombined strand from each parent, with a
 few mutations. [From genome to traits](docs/genome.md) has the details.
 
 - Body, paid for in energy: size, speed, vision
+- Efficiency, better in any field but rare: digestion, metabolism
 - Behaviour: food pull, mate pull, aggression, fear, mate energy
 
 **One tick of an entity** (`world/step.go`)
@@ -82,7 +84,7 @@ each has its own world, clock and goroutine.
 
 **Code**
 
-- `genome/`: inheritance, and translation into traits
+- `genome/`: inheritance, translation into proteins, folding, and traits
 - `world/`: the simulation; knows nothing about servers
 - `server/`: runs worlds in real time and streams them over WebSockets
 - `web/`: the page, plain JavaScript with no build step
